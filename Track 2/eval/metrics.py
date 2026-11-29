@@ -60,6 +60,24 @@ def match(references, episodes, window, pairs=None, no_early=False, not_before=0
                 deltas=[deltas[i, j] for j, i in owner.items()])
 
 
+def matched_metrics(reference, episodes, matches, judgments, content_complete, content_correct):
+    """Timing and joint credit use the first tick of the same fixed match."""
+    targets = reference["response"]
+
+    def metric(deltas):
+        return dict(tp=len(deltas), fp=len(episodes) - len(deltas),
+                    fn=len(targets) - len(deltas), deltas=deltas)
+
+    timed = [(i, j, episodes[i]["time"] - targets[j]["time"]) for i, j, _ in matches]
+    timing = metric([delta for _, _, delta in timed])
+    if not content_complete:
+        return dict(timing=timing, joint=None, joint_no_early=None)
+    lookup = {(row["episode_index"], row["reference_index"]): row for row in judgments}
+    correct = [delta for i, j, delta in timed
+               if content_correct(reference, episodes[i], j, lookup.get((i, j)))]
+    return dict(timing=timing, joint=metric(correct), joint_no_early=metric([d for d in correct if d >= 0]))
+
+
 def aggregate(items):
     result = {key: sum(item[key] for item in items) for key in ("tp", "fp", "fn")}
     tp, fp, fn = (result[k] for k in ("tp", "fp", "fn"))

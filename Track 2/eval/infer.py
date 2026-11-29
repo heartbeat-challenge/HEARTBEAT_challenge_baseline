@@ -42,9 +42,11 @@ def replay(duplex, row, media, settings, synchronize=lambda: None):
         duplex.prepare(prefix_system_prompt=SYSTEM)
         instruction = row["question"][0]["content"]
         if "answer_format" in row:
-            instruction += "\n"+format_instruction(row["answer_format"])
+            guidance = format_instruction(row["answer_format"])
+            if guidance:
+                instruction += "\n" + guidance
         origin = time.monotonic()
-        question_unit = max(0, math.ceil(row["question"][0]["time"]) - 1)
+        question_unit = math.ceil(row["question"][0]["time"])
         for i in range(math.ceil(row["duration"])):
             end = min(i + 1, row["duration"])
             audio, frames, frame_time = media.chunk(i)
@@ -154,7 +156,9 @@ def main():
                     chunk_seconds=1, max_tokens=args.max_tokens, seed=args.seed, system=SYSTEM,
                     realtime=args.realtime, temperature=.7, top_k=100, top_p=.8,
                     frame_policy="last PTS at/before chunk start; initial frame only after available",
-                    episode_policy="end_of_turn or listen", generate_audio=False)
+                    question_policy="first chunk starting at or after question time", generate_audio=False)
+    if any("answer_format" in row for row in rows):
+        protocol["answer_prompt"] = "natural_language_v1"
     signature = digest_json(protocol)
     settings_signature = digest_json({k: v for k, v in protocol.items()
                                       if k not in ("model_identity", "adapter_identity", "adapter_sha256")})

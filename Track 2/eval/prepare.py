@@ -117,7 +117,7 @@ def main():
     parser.add_argument("--task", choices=["audio", "video"], required=True)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--decode-check", action="store_true")
-    parser.add_argument("--video-targets", type=Path, help="Reference-only JSONL with authoritative count/position/state_to fields")
+    parser.add_argument("--video-targets", type=Path, help="Reference-only JSONL with auxiliary count, position, or state_to fields")
     parser.add_argument("--audio-scoring", type=Path, help="Reference-only mode/rule/target metadata JSONL")
     args = parser.parse_args()
     print(prepare_evaluation(args.parquet_dir, args.output, args.task, args.limit, args.decode_check, args.video_targets, args.audio_scoring))

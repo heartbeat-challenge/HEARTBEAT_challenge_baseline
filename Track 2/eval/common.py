@@ -86,7 +86,42 @@ def case_file(root, sample_id):
     return Path(root) / "cases" / (hashlib.sha256(sample_id.encode()).hexdigest() + ".json")
 
 
-def episodes_from_chunks(chunks, clock="stream"):
+def uses_count_turns(reference):
+    """Video running counts can report separate updates on adjacent ticks."""
+    return reference.get("subtrack") == "video" and reference.get("task_type") in (
+        "cumulative_counting", "dedup_counting",
+    )
+
+
+def response_chunks(chunks, question_time=0.0, *, split_turns=True):
+    """Group fragments until an explicit turn end or a gap longer than two seconds."""
+    group = []
+    for chunk in chunks:
+        start = chunk["input_start"]
+        if start < question_time:
+            continue
+        if not chunk["is_listen"] and chunk["text"].strip():
+            if group and start - group[-1]["input_start"] > 2.0:
+                yield group
+                group = []
+            group.append(chunk)
+        # A turn-ending token can arrive in a chunk without any response text.
+        if split_turns and group and chunk["end_of_turn"]:
+            yield group
+            group = []
+    if group:
+        yield group
+
+
+def episodes_from_chunks(chunks, clock="stream", question_time=0.0, *, split_turns=True):
+    timestamp = "input_start" if clock == "stream" else "wall_time"
+    return [
+        {"time": group[0][timestamp], "content": " ".join(chunk["text"].strip() for chunk in group)}
+        for group in response_chunks(chunks, question_time, split_turns=split_turns)
+    ]
+
+
+def _legacy_episodes(chunks, clock):
     """A response is one speak episode, preserving the time of each text prefix."""
     episodes, active = [], None
     for chunk in chunks:
@@ -103,7 +138,7 @@ def episodes_from_chunks(chunks, clock="stream"):
     return episodes
 
 
-def validate_prediction(row, reference, clock="stream"):
+def validate_prediction(row, reference, clock="stream", *, legacy=False):
     """Reject malformed logs; an explicitly failed case may contain a partial prefix."""
     if row["id"] != reference["id"] or row.get("status") not in ("complete", "error"):
         raise ValueError("Invalid prediction ID/status")
@@ -131,4 +166,6 @@ def validate_prediction(row, reference, clock="stream"):
             raise ValueError("A listening chunk cannot contain response text")
     if row["status"] == "complete" and (not chunks or abs(previous_end - duration) > 1e-6):
         raise ValueError("Chunk coverage mismatch: listening chunks must also be recorded")
-    return episodes_from_chunks(chunks, clock)
+    if legacy:
+        return _legacy_episodes(chunks, clock)
+    return episodes_from_chunks(chunks, clock, reference["question"][0]["time"])

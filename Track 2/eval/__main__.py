@@ -17,6 +17,7 @@ from .prepare import prepare_evaluation
 from . import audio, video
 
 TRACK = Path(__file__).resolve().parents[1]
+DEEPSEEK_MODEL = "deepseek-flash"
 
 
 def fetch_dev(task, limit, output):
@@ -93,7 +94,7 @@ def run(args):
         previous = json.loads(plan_path.read_text())
         previous.pop("judge_model", None)  # Older runs stored the local judge path with inference settings.
         if previous != plan:
-            raise ValueError("Dev data or model selection differs from this run. Choose a new output directory.")
+            raise ValueError("Dev data, model, or scoring protocol differs from this run. Choose a new output directory.")
     atomic_json(plan_path, plan)
     status_path = output / "status.json"
     dev, inference, judging = output / "dev", output / "inference", output / "judge"
@@ -114,7 +115,11 @@ def run(args):
         files = ["--references", str(dev / "references.jsonl"), "--predictions", str(inference / "predictions.jsonl")]
         stage = "judge"
         atomic_json(status_path, {"status": "running", "stage": stage})
-        subprocess.run([sys.executable, "-m", "eval.judge", *files, "--output", str(judging)], check=True, cwd=TRACK)
+        command = [sys.executable, "-m", "eval.judge", *files, "--output", str(judging)]
+        if args.task == "video":
+            command += ["--base-url", "https://api.deepseek.com", "--model", DEEPSEEK_MODEL,
+                        "--api-key-env", "DEEPSEEK_API_KEY"]
+        subprocess.run(command, check=True, cwd=TRACK)
         stage = "score"
         atomic_json(status_path, {"status": "running", "stage": stage})
         metrics = output / "metrics.json"
@@ -125,8 +130,9 @@ def run(args):
         raise
     report = json.loads(metrics.read_text())
     judgments = load_rows(judging / "judgments.jsonl")
-    report["dev_judge"] = {"backend": "gemini", "model": GEMINI_MODEL,
-                           "rated_prefixes": sum(len(pair["prefix_scores"]) for row in judgments for pair in row["pairs"])}
+    report["dev_judge"] = {"backend": "chat_completions" if args.task == "video" else "gemini",
+                           "model": DEEPSEEK_MODEL if args.task == "video" else GEMINI_MODEL,
+                           "rated_responses": sum(len(row["pairs"]) for row in judgments)}
     atomic_json(metrics, report)
     summary = report[f"{args.task}_summary"]
     scores = summary["windows"]["3.0"]

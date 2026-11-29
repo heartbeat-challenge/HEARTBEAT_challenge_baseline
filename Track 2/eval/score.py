@@ -48,7 +48,8 @@ def score(references, predictions, windows=None, judgments=None, clock="stream",
             missing.append(uid)
             episodes = []
         else:
-            episodes = validate_prediction(result, ref, clock)
+            legacy = ref["subtrack"] == "audio" and audio_protocol == "legacy"
+            episodes = validate_prediction(result, ref, clock, legacy=legacy)
             if result["status"] != "complete":
                 failed.append(uid)
         is_video = ref.get("subtrack") == "video"
@@ -57,7 +58,13 @@ def score(references, predictions, windows=None, judgments=None, clock="stream",
         pairs, content_complete = [], judgments is not None
         if is_video:
             content_kind = video.kind(ref)
-            scoring_mode = {"time_only": "time_only", "gpt_judge": "llm_judge"}.get(content_kind, "rule_based")
+            semantic_events = sum(video.uses_semantic_judge(ref, event) for event in ref["response"])
+            if semantic_events == len(ref["response"]):
+                scoring_mode = "llm_judge"
+            elif semantic_events:
+                scoring_mode = "mixed_rule_and_judge"
+            else:
+                scoring_mode = "time_only" if content_kind == "time_only" else "rule_based"
             absent = video.missing_targets(ref)
             content_complete = not absent
             if absent:
@@ -71,7 +78,8 @@ def score(references, predictions, windows=None, judgments=None, clock="stream",
                          and judge.get("prediction_sha256") == digest_json(result)
                          and set(windows).issubset(set(judge.get("windows", []))))
                 if valid:
-                    video.validate_judgments(judge["pairs"], video.requested_pairs(ref, episodes, judge["windows"]), episodes)
+                    video.validate_judgments(judge["pairs"], video.requested_pairs(ref, episodes, judge["windows"]),
+                                             episodes, reference=ref)
                     pairs = judge["pairs"]
                 else:
                     content_complete = False
@@ -117,10 +125,10 @@ def score(references, predictions, windows=None, judgments=None, clock="stream",
                     status=result["status"] if result else "missing", episodes=len(episodes),
                     content_complete=content_complete, scoring_mode=scoring_mode, windows={})
         if is_video:
-            fallback = [i for i, event in enumerate(ref["response"]) if event.get("scoring_fallback") == "llm_judge"]
+            fallback = [i for i, event in enumerate(ref["response"])
+                        if content_kind in video.BINARY_TARGET_KINDS and event.get("scoring_fallback") == "llm_judge"]
             if fallback:
                 item["semantic_fallback_event_indices"] = fallback
-                item["scoring_mode"] = "llm_judge" if len(fallback) == len(ref["response"]) else "mixed_rule_and_judge"
         for window in windows:
             question_time = ref["question"][0]["time"]
             if is_video or is_routed_audio:
@@ -156,9 +164,7 @@ def score(references, predictions, windows=None, judgments=None, clock="stream",
     if report["video_summary"]:
         fallback_events = sum(len(c.get("semantic_fallback_event_indices", [])) for c in cases)
         report["video_summary"]["semantic_fallback_events"] = fallback_events
-        report["video_summary"]["content_policy"] = (
-            "dev_reference_text_fallback" if fallback_events else "omnipro_task_rules"
-        )
+        report["video_summary"]["content_policy"] = "semantic_position_count_and_state"
     report["video_aggregation"] = video.AGGREGATION if report["video_summary"] else None
     for name, values in groups.items():
         report["groups"][name] = dict(tasks=len(values), aggregation="event_micro", windows={})

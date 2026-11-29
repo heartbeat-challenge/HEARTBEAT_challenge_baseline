@@ -1,19 +1,18 @@
 # Adapted from RuixiangZhao/OmniPro (MIT). See the repository root NOTICE.
-"""Official task rules and greedy matcher; episode construction is handled separately."""
-from typing import Dict, List, Optional, Tuple
-from .omnipro_parser import parse_streaming_output
+"""OmniPro task categories and greedy temporal matcher used by the Video scorer."""
+from typing import Dict, List, Tuple
 
 TASK_CONTENT_KIND = {
     # Alert tasks — content is not evaluated; any time-matched emit is correct.
     "instant_event_alert":         "time_only",
     "semantic_condition_alert":    "time_only",
-    # Structured tasks — rule-based exact matching.
+    # Grounding and counting use semantic judgments with binary grades.
     "explicit_target_grounding":   "position",
     "snapshot_counting":      "count",
     "cumulative_counting":         "count",
     "dedup_counting":              "count",
+    # State changes and narration use graded semantic judgments.
     "realtime_state_monitor":      "state",
-    # Free-text narration tasks — need GPT judge (fallback: non-empty check).
     "event_narration":             "gpt_judge",
     "sequential_step_instruction": "gpt_judge",
 }
@@ -71,60 +70,3 @@ def match_emits_to_gt(
     unmatched_emits = [i for i in range(len(emits)) if i not in used_e]
     unmatched_gts = [j for j in range(len(gts)) if j not in used_g]
     return matches, unmatched_emits, unmatched_gts
-
-def _get_parsed(emit: Dict, task: str) -> Dict:
-    """Get parsed fields from an emit, parsing on-the-fly if needed."""
-    if "parsed" in emit and emit["parsed"]:
-        return emit["parsed"]
-    # New format: only {t_sec, raw} — parse now
-    return parse_streaming_output(emit.get("raw", ""), task)
-
-def _score_content(task: str, emit: Dict, gt: Dict,
-                   gts_all: List[Dict]) -> Optional[bool]:
-    """Return True/False for TP if scorable, None if unscorable (e.g. GPT
-    judge needed but not provided).
-
-    Strategy per task kind:
-      - time_only  : content is ignored → always True when time matches
-      - position   : 9-region exact match
-      - count      : integer exact match (against paired GT)
-      - state      : state name exact match (to state_to)
-      - gpt_judge  : requires external judge; returns None here (caller
-                     can re-score with a GPT judge later)
-    """
-    parsed = _get_parsed(emit, task)
-    kind = TASK_CONTENT_KIND.get(task, "gpt_judge")
-
-    # time_only: content is not part of the metric at all.
-    if kind == "time_only":
-        return True
-
-    # gpt_judge tasks: cannot auto-judge; leave for caller to fill in.
-    if kind == "gpt_judge":
-        return None
-
-    if not parsed.get("valid", False):
-        return False
-
-    if kind == "position":
-        pp = (parsed.get("position") or "").lower().strip()
-        gp = (gt.get("position") or "").lower().strip()
-        if not pp or not gp:
-            return False
-        return pp == gp
-
-    if kind == "count":
-        pc = parsed.get("count")
-        gc = gt.get("count")
-        if pc is None or gc is None:
-            return False
-        return int(pc) == int(gc)
-
-    if kind == "state":
-        ps = (parsed.get("state") or "").lower().strip()
-        gs_to = (gt.get("state_to") or gt.get("state") or "").lower().strip()
-        if not ps or not gs_to:
-            return False
-        return ps == gs_to
-
-    return False

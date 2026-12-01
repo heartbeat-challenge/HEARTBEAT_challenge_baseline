@@ -95,6 +95,8 @@ Audio and Video have separate registration, submission limits and leaderboards. 
 | [Audio Public Dev](https://www.codabench.org/competitions/18747/) | 1,200 |
 | [Video Public Dev](https://www.codabench.org/competitions/18748/) | 1,000 |
 
+**Registration email requirement.** For both Audio and Video, your Codabench account must use the same email address you provided when registering for the HEARTBEAT Challenge. The organizers will decline requests if the addresses do not match.
+
 1. **Register.** Sign in to Codabench and open the competition you want to enter. Under **My Submissions**, accept the competition terms and select **Register**. The organizers review each request. To enter both competitions, register for each one.
 2. **Prepare predictions.** After approval, download the starting kit from **Get Started → Files**. Use the example submission as a template. Include every Dev ID for that competition exactly once, with its chunk times and model outputs. See **Get Started → How to submit** on the competition page for the required chunk fields.
 3. **Submit.** Upload a ZIP under **My Submissions** with a single UTF-8 file at its root, named `predictions.jsonl` or `predictions.txt`. Both use JSON Lines. Codabench runs the organizer’s scorer, including text judging where required. You can submit up to **three times per UTC day per competition**. Once the status is **Finished**, open **Results** to see the leaderboard.

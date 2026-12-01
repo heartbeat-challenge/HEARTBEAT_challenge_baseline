@@ -12,12 +12,11 @@ from filelock import FileLock
 
 from train.prepare import parquet_files
 from .common import atomic_json, digest_file, load_rows, write_rows
-from .judge import GEMINI_MODEL
+from .judge import DEEPSEEK_MODEL
 from .prepare import prepare_evaluation
 from . import audio, video
 
 TRACK = Path(__file__).resolve().parents[1]
-DEEPSEEK_MODEL = "deepseek-flash"
 
 
 def fetch_dev(task, limit, output):
@@ -116,9 +115,6 @@ def run(args):
         stage = "judge"
         atomic_json(status_path, {"status": "running", "stage": stage})
         command = [sys.executable, "-m", "eval.judge", *files, "--output", str(judging)]
-        if args.task == "video":
-            command += ["--base-url", "https://api.deepseek.com", "--model", DEEPSEEK_MODEL,
-                        "--api-key-env", "DEEPSEEK_API_KEY"]
         subprocess.run(command, check=True, cwd=TRACK)
         stage = "score"
         atomic_json(status_path, {"status": "running", "stage": stage})
@@ -130,8 +126,8 @@ def run(args):
         raise
     report = json.loads(metrics.read_text())
     judgments = load_rows(judging / "judgments.jsonl")
-    report["dev_judge"] = {"backend": "chat_completions" if args.task == "video" else "gemini",
-                           "model": DEEPSEEK_MODEL if args.task == "video" else GEMINI_MODEL,
+    report["dev_judge"] = {"backend": "chat_completions",
+                           "model": DEEPSEEK_MODEL,
                            "rated_responses": sum(len(row["pairs"]) for row in judgments)}
     atomic_json(metrics, report)
     summary = report[f"{args.task}_summary"]

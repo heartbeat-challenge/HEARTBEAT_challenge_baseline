@@ -103,19 +103,21 @@ Audio 和 Video 分别报名、提交和排名。各榜按选手在该场比赛�
 
 从 `Track 2/` 运行对应任务的一条命令。程序下载公开 Dev 数据，加载训练好的 LoRA adapter 进行流式推理，按任务自动评分。
 
-Audio 内容裁判使用 Gemini 3.8 Flash（`gemini-3.8-flash`），Video 内容裁判使用 DeepSeek Flash（`deepseek-flash`）。评测前设置所选任务的 API key。只有时间匹配且需要判断回答内容时才会调用 API。[获取 Gemini API key](https://aistudio.google.com/apikey)
+Audio 和 Video 均使用 DeepSeek Flash（`deepseek-flash`）作为文本裁判。只有时间匹配成功且需要文本裁判的回答才会调用 API。本地评测两个任务共用一个 DeepSeek API key。
+
+```bash
+export DEEPSEEK_API_KEY="YOUR_DEEPSEEK_API_KEY"
+```
 
 **Audio · Venus Audio**
 
 ```bash
-export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
 python -m eval --task audio --adapter outputs/venus_audio
 ```
 
 **Video · Venus Omni**
 
 ```bash
-export DEEPSEEK_API_KEY="YOUR_DEEPSEEK_API_KEY"
 python -m eval --task video --adapter outputs/venus_omni
 ```
 
@@ -180,7 +182,6 @@ Video 定位和计数答对给 **5 分**，答错给 **1 分**。九宫格的上
 
 ```bash
 python -m eval.judge --references examples/references.jsonl --predictions examples/predictions.jsonl \
-  --base-url https://api.deepseek.com --model deepseek-flash --api-key-env DEEPSEEK_API_KEY \
   --output eval_outputs/example/judge
 python -m eval.score --references examples/references.jsonl --predictions examples/predictions.jsonl --judgments eval_outputs/example/judge/judgments.jsonl --output eval_outputs/example/metrics.json
 ```

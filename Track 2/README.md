@@ -103,19 +103,21 @@ Audio and Video have separate registration, submission limits and leaderboards. 
 
 From `Track 2/`, run the command for your task. It downloads the public Dev split, runs streaming inference with your trained LoRA adapter and scores the predictions.
 
-Audio uses Gemini 3.8 Flash (`gemini-3.8-flash`) for content judging. Video uses DeepSeek Flash (`deepseek-flash`). Set the API key for the task you are evaluating. The evaluator sends only time-matched responses that require content judging. [Get a Gemini API key](https://aistudio.google.com/apikey)
+Audio and Video both use DeepSeek Flash (`deepseek-flash`) to judge content. Only time-matched responses that require a text judgment are sent to the API. Set your DeepSeek API key once before running either task locally.
+
+```bash
+export DEEPSEEK_API_KEY="YOUR_DEEPSEEK_API_KEY"
+```
 
 **Audio · Venus Audio**
 
 ```bash
-export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
 python -m eval --task audio --adapter outputs/venus_audio
 ```
 
 **Video · Venus Omni**
 
 ```bash
-export DEEPSEEK_API_KEY="YOUR_DEEPSEEK_API_KEY"
 python -m eval --task video --adapter outputs/venus_omni
 ```
 
@@ -180,7 +182,6 @@ To score the [example references](examples/references.jsonl) and [predictions](e
 
 ```bash
 python -m eval.judge --references examples/references.jsonl --predictions examples/predictions.jsonl \
-  --base-url https://api.deepseek.com --model deepseek-flash --api-key-env DEEPSEEK_API_KEY \
   --output eval_outputs/example/judge
 python -m eval.score --references examples/references.jsonl --predictions examples/predictions.jsonl --judgments eval_outputs/example/judge/judgments.jsonl --output eval_outputs/example/metrics.json
 ```

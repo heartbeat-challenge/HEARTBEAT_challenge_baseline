@@ -12,6 +12,8 @@
 
 </div>
 
+**Track II Public Dev is open on Codabench.** Audio and Video have separate leaderboards. Register for each competition you want to enter. Once approved, submit your model’s streaming predictions for that Dev set. [Competition links, registration and submission instructions](Track%202/README.md#codabench-public-dev)
+
 HEARTBEAT studies a central question in real-time interaction: **when should a system respond, and what should it say?** The challenge evaluates systems that listen to continuous audio or observe continuous audio-visual streams, understand the evolving context, and respond at the appropriate moment.
 
 This repository provides data tools and training and evaluation baselines for both tracks. Select a track, task and split, then use a single command to download the corresponding data and export it as **Parquet** or **JSON with original audio/video files**. A small-sample mode lets you inspect the data before downloading a full partition.
@@ -45,7 +47,7 @@ Track II focuses on responding to relevant events in a continuous stream after r
 - **Audio-visual understanding:** recognize and respond to events using both visual and audio information.
 - **Audio-only understanding:** recognize and respond to events in continuous audio.
 
-Both settings use Online evaluation, with separate rankings. Systems process chunks sequentially and produce a JSON output for every chunk, including chunks without a response. A response is timestamped at the end of the chunk that produces it.
+Both settings use Online evaluation, with separate rankings. Systems process chunks sequentially and produce a JSON output for every chunk, including chunks without a response. The scorer timestamps each response at the start of its first chunk with nonempty output text.
 
 ## Get started
 

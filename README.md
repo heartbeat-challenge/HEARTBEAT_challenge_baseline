@@ -12,7 +12,7 @@
 
 </div>
 
-**Track II Public Dev is open on Codabench.** Audio and Video have separate leaderboards. Register for each competition you want to enter. Once approved, submit your model’s streaming predictions for that Dev set. [Competition links, registration and submission instructions](Track%202/README.md#codabench-public-dev)
+**Registration is open for Track II Audio Test and Video Test. Test submissions are closed for now.** Both Public Dev leaderboards continue to accept submissions. [Competition links and registration and submission instructions](Track%202/README.md#codabench)
 
 HEARTBEAT studies a central question in real-time interaction: **when should a system respond, and what should it say?** The challenge evaluates systems that listen to continuous audio or observe continuous audio-visual streams, understand the evolving context, and respond at the appropriate moment.
 

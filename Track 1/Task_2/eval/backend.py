@@ -3,6 +3,7 @@ import os
 import sys
 
 from .common import FROZEN, MODELS, REF
+from .runtime import check_runtime
 
 os.environ.update(
     USE_TF="0",
@@ -10,6 +11,7 @@ os.environ.update(
     OMP_NUM_THREADS="4",
     TOKENIZERS_PARALLELISM="false",
 )
+check_runtime(FROZEN, os.environ.get("HEARTBEAT_ADAPTER"))
 sys.path.insert(0, FROZEN)
 import numpy as np
 import soundfile as sf
@@ -57,10 +59,12 @@ class Backend:
             chunk_ms=1000,
             sample_rate=16000,
         )
+        adapter = os.environ.get("HEARTBEAT_ADAPTER")
+        adapter_kwargs = {"lora_path": adapter} if adapter else {}
         self.processor = UnifiedProcessor(
             model_path=MODELS[name],
             ref_audio_path=REF,
-            lora_path=os.environ.get("HEARTBEAT_ADAPTER") or None,
+            **adapter_kwargs,
             duplex_config=self.config,
             preload_both_tts=False,
             attn_implementation="sdpa",
@@ -87,7 +91,10 @@ class Backend:
             self.view.prepare(system_prompt_text=self.system_prompt)
         if self.name == "venus":
             d = self.processor.model.duplex
-            ids = [d.delegate_start_id, d.delegate_end_id]
+            vocab = d.tokenizer.get_vocab()
+            ids = [vocab.get("<delegate>"), vocab.get("</delegate>")]
+            if any(i is None for i in ids):
+                raise RuntimeError("Venus tokenizer must contain delegate boundary tokens")
             ids = [i for i in ids if isinstance(i, int) and i >= 0]
             for i in ids:
                 if i not in d.decoder.forbidden_token_ids:
@@ -107,8 +114,6 @@ class Backend:
                     self.processor.model.duplex.decoder.forbidden_token_ids
                 )
             result = self.view.generate(force_listen=force_listen)
-            if self.name == "venus" and result.is_delegate:
-                raise RuntimeError("Delegate hard mask violated")
             return result
 
     def finalize(self):

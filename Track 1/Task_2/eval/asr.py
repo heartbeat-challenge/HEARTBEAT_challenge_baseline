@@ -7,6 +7,7 @@ import math
 import os
 
 from .common import MODEL_NAME, ROOT, save
+from .alignment import chunk_evidence
 
 
 def main():
@@ -45,12 +46,15 @@ def main():
         assert sr == 16000
         words = []
         texts = []
+        chunks = []
         valid = True
         if len(w) < 1600:
-            return dict(text="", words=[], valid=True, silent_or_short=True)
+            return dict(text="", words=[], chunks=[dict(start_s=lo, end_s=hi, valid=False, reason="too_short")], valid=False, silent_or_short=True)
         for k in range(0, len(w), 24 * sr):
             x = w[k : k + 24 * sr]
             if len(x) < 1600:
+                chunks.append(dict(start_s=lo + k / sr, end_s=hi, valid=False, reason="too_short"))
+                valid = False
                 continue
             z = model.transcribe(
                 audio=(np.pad(x, (4800, 4800)), sr),
@@ -67,36 +71,24 @@ def main():
                 for q in z.time_stamps or []
                 if str(q.text).strip()
             ]
-            ok = (
-                bool(local)
-                and all(
-                    -0.1 <= q["start_s"] <= q["end_s"] <= len(x) / sr + 0.1
-                    for q in local
-                )
-                and local[0]["start_s"] < local[0]["end_s"]
-                and local[-1]["start_s"] < local[-1]["end_s"]
-            )
-            valid = valid and ok
-            words.extend(
-                dict(
-                    text=q["text"],
-                    start_s=lo + k / sr + max(0, q["start_s"]),
-                    end_s=lo + k / sr + min(len(x) / sr, q["end_s"]),
-                )
-                for q in local
-            )
-        return dict(text=" ".join(texts), words=words, valid=bool(words) and valid)
+            aligned, chunk = chunk_evidence(local, lo + k / sr, len(x) / sr)
+            words.extend(aligned)
+            chunks.append(chunk)
+            valid = valid and chunk["valid"]
+        return dict(text=" ".join(texts), words=words, chunks=chunks,
+                    valid=bool(words) and valid)
 
-    manifest = [json.loads(s) for s in open(ROOT / "data" / f"{a.subset}.jsonl")][
-        a.shard :: a.shards
-    ]
+    with (ROOT / "data" / f"{a.subset}.jsonl").open(encoding="utf-8") as source:
+        manifest = [json.loads(s) for s in source][a.shard :: a.shards]
     if a.limit:
         manifest = manifest[: a.limit]
     for row in manifest:
         folder = ROOT / "runs" / MODEL_NAME / row["sample_id"]
         out = folder / "acoustic.json"
-        if out.exists() and json.loads(out.read_text()).get("status") == "complete":
-            continue
+        if out.exists():
+            cached = json.loads(out.read_text())
+            if cached.get("status") == "complete":
+                continue
         try:
             r = json.loads((folder / "run.json").read_text())
             assert not r["error"], r["error"]
@@ -127,7 +119,7 @@ def main():
                 lo = min(s["media_start_s"] for s in ss)
                 hi = max(s["media_end_s"] for s in ss)
                 z = align(folder / "output_media.wav", lo, hi, r["language"])
-                for w in z["words"]:
+                for w in z["words"] + z["chunks"]:
                     for edge in ["start", "end"]:
                         t = w[edge + "_s"]
                         idx = min(

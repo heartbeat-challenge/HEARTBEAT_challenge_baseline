@@ -1,0 +1,582 @@
+--- a/core/processors/unified.py
++++ b/core/processors/unified.py
+@@ -1219,6 +1219,7 @@
+         compile: bool = False,
+         chat_vocoder: str = "token2wav",
+         attn_implementation: str = "auto",
++        lora_path: Optional[str] = None,
+     ):
+         """Initialize the unified processor.
+ 
+@@ -1235,6 +1236,7 @@
+             attn_implementation: Attention implementation
+                 ("auto" / "flash_attention_2" / "sdpa" / "eager").
+         """
++        self.lora_path = lora_path
+         self.pt_path = pt_path
+         self.ref_audio_path = ref_audio_path
+         self.duplex_config = duplex_config or DuplexConfig()
+@@ -1337,6 +1339,54 @@
+         except Exception:
+             return False
+ 
++    def _apply_lora(self, adapter_path: str) -> None:
++        """Merge PEFT linear LoRA deltas and modules_to_save into the base model."""
++        import json
++        from safetensors import safe_open
++
++        with open(os.path.join(adapter_path, "adapter_config.json"), encoding="utf-8") as fh:
++            config = json.load(fh)
++        if config.get("peft_type") != "LORA" or config.get("use_dora") or config.get("use_rslora"):
++            raise ValueError("Only standard PEFT LoRA adapters are supported")
++        weights_path = os.path.join(adapter_path, "adapter_model.safetensors")
++        modules = dict(self.model.named_modules())
++        parameters = dict(self.model.named_parameters())
++        prefix = "base_model.model."
++        with safe_open(weights_path, framework="pt", device="cpu") as weights:
++            keys = set(weights.keys())
++            pairs = [key for key in keys if key.endswith(".lora_A.weight")]
++            if not pairs:
++                raise ValueError(f"No LoRA weights found in {weights_path}")
++            expected = {key.replace(".lora_A.weight", ".lora_B.weight") for key in pairs}
++            if not expected.issubset(keys):
++                raise ValueError("LoRA adapter is missing lora_B weights")
++            with torch.no_grad():
++                for key in sorted(pairs):
++                    name = key[len(prefix):].removesuffix(".lora_A.weight")
++                    layer = modules[name]
++                    a = weights.get_tensor(key)
++                    b = weights.get_tensor(key.replace(".lora_A.weight", ".lora_B.weight"))
++                    target = layer.weight
++                    if (b.shape[0], a.shape[1]) != tuple(target.shape):
++                        raise ValueError(f"LoRA shape mismatch for {name}")
++                    rank = config.get("rank_pattern", {}).get(name, config["r"])
++                    alpha = config.get("alpha_pattern", {}).get(name, config["lora_alpha"])
++                    delta = torch.mm(
++                        b.to(device=target.device, dtype=torch.float32),
++                        a.to(device=target.device, dtype=torch.float32),
++                    )
++                    target.add_(delta.mul_(alpha / rank).to(target.dtype))
++                for key in sorted(keys - set(pairs) - expected):
++                    name = key.removeprefix(prefix)
++                    if name not in parameters:
++                        raise ValueError(f"Unknown saved adapter parameter: {name}")
++                    target = parameters[name]
++                    value = weights.get_tensor(key)
++                    if tuple(value.shape) != tuple(target.shape):
++                        raise ValueError(f"Saved adapter shape mismatch for {name}")
++                    target.copy_(value.to(device=target.device, dtype=target.dtype))
++        logger.info("Merged LoRA adapter from %s (%d linear layers)", adapter_path, len(pairs))
++
+     def _load_model(self) -> None:
+         """Load the unified model.
+ 
+@@ -1365,6 +1415,14 @@
+             trust_remote_code=True,
+             _attn_implementation=resolved_attn,
+         )
++
++        if self.lora_path:
++            if is_quantized:
++                raise ValueError("LoRA merge requires an unquantized base model")
++            self._apply_lora(self.lora_path)
++
++        # Match the 1-second evaluation input chunks.
++        self.model.config.audio_chunk_length = 1.0
+ 
+         if is_quantized:
+             # AWQ/GPTQ: integer qweight/qzeros must NOT be cast to bfloat16.
+@@ -1395,6 +1453,8 @@
+             pt_path=self.pt_path,
+             preload_both_tts=self.preload_both_tts,
+             duplex_config={
++                "chunk_ms": 1000,
++                "first_chunk_ms": 1035,
+                 "generate_audio": self.duplex_config.generate_audio,
+                 "ls_mode": self.duplex_config.ls_mode,
+                 "max_new_speak_tokens_per_chunk": self.duplex_config.max_new_speak_tokens_per_chunk,
+--- a/MiniCPMO45/modeling_minicpmo_unified.py
++++ b/MiniCPMO45/modeling_minicpmo_unified.py
+@@ -50,6 +50,7 @@
+ from transformers import TextIteratorStreamer
+ from transformers.activations import ACT2FN
+ from transformers.cache_utils import Cache
++from .cache_compat import cache_tensors, has_cache_tensors, set_cache_tensor, set_cache_tensors
+ from transformers.cache_utils import DynamicCache
+ from transformers.cache_utils import EncoderDecoderCache
+ from transformers.cache_utils import StaticCache
+@@ -2760,9 +2761,9 @@
+         # 1. 获取 LLM cache 信息
+         llm_cache_length = self._get_kv_cache_length()
+         llm_cache_checksum = None
+-        if self.llm_past_key_values is not None and hasattr(self.llm_past_key_values, "key_cache"):
+-            if len(self.llm_past_key_values.key_cache) > 0:
+-                llm_cache_checksum = self.llm_past_key_values.key_cache[0].sum().item()
++        if self.llm_past_key_values is not None and has_cache_tensors(self.llm_past_key_values):
++            if len(cache_tensors(self.llm_past_key_values, 'keys')) > 0:
++                llm_cache_checksum = cache_tensors(self.llm_past_key_values, 'keys')[0].sum().item()
+ 
+         # 2. 获取 audio cache 长度并克隆 audio_past_key_values
+         audio_cache_length = 0
+@@ -2771,31 +2772,31 @@
+         if self.audio_past_key_values is not None:
+             # 处理 DynamicCache 格式（Whisper encoder 可能返回此格式）
+             if isinstance(self.audio_past_key_values, DynamicCache):
+-                if hasattr(self.audio_past_key_values, "key_cache") and len(self.audio_past_key_values.key_cache) > 0:
+-                    audio_cache_length = self.audio_past_key_values.key_cache[0].shape[2]
+-                    audio_cache_checksum = self.audio_past_key_values.key_cache[0].sum().item()
++                if has_cache_tensors(self.audio_past_key_values) and len(cache_tensors(self.audio_past_key_values, 'keys')) > 0:
++                    audio_cache_length = cache_tensors(self.audio_past_key_values, 'keys')[0].shape[2]
++                    audio_cache_checksum = cache_tensors(self.audio_past_key_values, 'keys')[0].sum().item()
+                 # 深度克隆 DynamicCache
+                 cloned_cache = DynamicCache()
+-                for k, v in zip(self.audio_past_key_values.key_cache, self.audio_past_key_values.value_cache):
+-                    cloned_cache.update(k.clone(), v.clone(), layer_idx=len(cloned_cache.key_cache))
++                for k, v in zip(cache_tensors(self.audio_past_key_values, 'keys'), cache_tensors(self.audio_past_key_values, 'values')):
++                    cloned_cache.update(k.clone(), v.clone(), layer_idx=len(cache_tensors(cloned_cache, 'keys')))
+                 audio_past_key_values_clone = cloned_cache
+                 logger.debug(f"[Speculative] Cloned DynamicCache with length {audio_cache_length}")
+             # 处理 EncoderDecoderCache 格式
+             elif isinstance(self.audio_past_key_values, EncoderDecoderCache):
+                 self_attn_cache = self.audio_past_key_values.self_attention_cache
+-                if hasattr(self_attn_cache, "key_cache") and len(self_attn_cache.key_cache) > 0:
+-                    audio_cache_length = self_attn_cache.key_cache[0].shape[2]
+-                    audio_cache_checksum = self_attn_cache.key_cache[0].sum().item()
++                if has_cache_tensors(self_attn_cache) and len(cache_tensors(self_attn_cache, 'keys')) > 0:
++                    audio_cache_length = cache_tensors(self_attn_cache, 'keys')[0].shape[2]
++                    audio_cache_checksum = cache_tensors(self_attn_cache, 'keys')[0].sum().item()
+                 # 深度克隆 EncoderDecoderCache
+                 cloned_self_attn = DynamicCache()
+-                if hasattr(self_attn_cache, "key_cache"):
+-                    for k, v in zip(self_attn_cache.key_cache, self_attn_cache.value_cache):
+-                        cloned_self_attn.update(k.clone(), v.clone(), layer_idx=len(cloned_self_attn.key_cache))
++                if has_cache_tensors(self_attn_cache):
++                    for k, v in zip(cache_tensors(self_attn_cache, 'keys'), cache_tensors(self_attn_cache, 'values')):
++                        cloned_self_attn.update(k.clone(), v.clone(), layer_idx=len(cache_tensors(cloned_self_attn, 'keys')))
+                 cross_attn_cache = self.audio_past_key_values.cross_attention_cache
+                 cloned_cross_attn = DynamicCache()
+-                if hasattr(cross_attn_cache, "key_cache"):
+-                    for k, v in zip(cross_attn_cache.key_cache, cross_attn_cache.value_cache):
+-                        cloned_cross_attn.update(k.clone(), v.clone(), layer_idx=len(cloned_cross_attn.key_cache))
++                if has_cache_tensors(cross_attn_cache):
++                    for k, v in zip(cache_tensors(cross_attn_cache, 'keys'), cache_tensors(cross_attn_cache, 'values')):
++                        cloned_cross_attn.update(k.clone(), v.clone(), layer_idx=len(cache_tensors(cloned_cross_attn, 'keys')))
+                 audio_past_key_values_clone = EncoderDecoderCache(cloned_self_attn, cloned_cross_attn)
+                 logger.debug(f"[Speculative] Cloned EncoderDecoderCache with length {audio_cache_length}")
+             # 处理 tuple 格式（兼容旧格式）
+@@ -2983,8 +2984,8 @@
+ 
+             # 验证 LLM cache checksum（如果有）
+             if snapshot.llm_cache_checksum is not None and self.llm_past_key_values is not None:
+-                if hasattr(self.llm_past_key_values, "key_cache") and len(self.llm_past_key_values.key_cache) > 0:
+-                    current_checksum = self.llm_past_key_values.key_cache[0].sum().item()
++                if has_cache_tensors(self.llm_past_key_values) and len(cache_tensors(self.llm_past_key_values, 'keys')) > 0:
++                    current_checksum = cache_tensors(self.llm_past_key_values, 'keys')[0].sum().item()
+                     if abs(current_checksum - snapshot.llm_cache_checksum) > 1e-3:
+                         logger.warning(
+                             "[Speculative] LLM cache checksum mismatch: expected=%.6f, actual=%.6f",
+@@ -3036,10 +3037,10 @@
+             return
+ 
+         # 裁剪每一层的 cache
+-        for layer_idx in range(len(cache.key_cache)):
+-            if cache.key_cache[layer_idx].numel() > 0:
+-                cache.key_cache[layer_idx] = cache.key_cache[layer_idx][:, :, :target_length, :].contiguous()
+-                cache.value_cache[layer_idx] = cache.value_cache[layer_idx][:, :, :target_length, :].contiguous()
++        for layer_idx in range(len(cache_tensors(cache, 'keys'))):
++            if cache_tensors(cache, 'keys')[layer_idx].numel() > 0:
++                set_cache_tensor(cache, 'keys', layer_idx, cache_tensors(cache, 'keys')[layer_idx][:, :, :target_length, :].contiguous())
++                set_cache_tensor(cache, 'values', layer_idx, cache_tensors(cache, 'values')[layer_idx][:, :, :target_length, :].contiguous())
+ 
+         # 更新 cache 元数据
+         cache.crop(target_length)
+@@ -3673,10 +3674,10 @@
+ 
+             # DEBUG: 打印生成开始时的状态
+             _cache_len = self._get_kv_cache_length()
+-            _cache_sum = self.llm_past_key_values.key_cache[0].sum().item() if self.llm_past_key_values else 0
++            _cache_sum = cache_tensors(self.llm_past_key_values, 'keys')[0].sum().item() if self.llm_past_key_values else 0
+             # 检查 KV Cache 最后几个位置的值
+             _k_last = (
+-                self.llm_past_key_values.key_cache[0][0, 0, -5:, :3].flatten().tolist()
++                cache_tensors(self.llm_past_key_values, 'keys')[0][0, 0, -5:, :3].flatten().tolist()
+                 if self.llm_past_key_values
+                 else []
+             )
+@@ -5821,13 +5822,18 @@
+     ) -> torch.Tensor:
+         residual = hidden_states
+         hidden_states = self.self_attn_layer_norm(hidden_states)
+-        hidden_states, attn_weights, past_key_values = self.self_attn(
++        attention_outputs = self.self_attn(
+             hidden_states=hidden_states,
+             attention_mask=attention_mask,
+             layer_head_mask=layer_head_mask,
+             output_attentions=output_attentions,
+             past_key_value=past_key_values,
+         )
++        hidden_states, attn_weights = attention_outputs[:2]
++        # Transformers 4.57 updates the supplied cache in place and returns two
++        # values; older Whisper attention also returned the updated cache.
++        if len(attention_outputs) == 3:
++            past_key_values = attention_outputs[2]
+         hidden_states = nn.functional.dropout(hidden_states, p=self.dropout, training=self.training)
+         hidden_states = residual + hidden_states
+ 
+@@ -5973,7 +5979,7 @@
+                 past_key_values = EncoderDecoderCache(past_key_values, DynamicCache())
+             else:
+                 pass
+-            past_key_values_length = past_key_values.self_attention_cache.get_usable_length(inputs_embeds.shape[1])
++            past_key_values_length = past_key_values.self_attention_cache.get_seq_length()
+             if inputs_embeds.shape[1] + past_key_values_length > embed_pos.shape[0]:
+                 logger.warning("seems the audio is longer than 30s. repeating the last part of the audio")
+                 embed_pos_front = embed_pos[past_key_values_length:, :]
+@@ -7048,7 +7054,7 @@
+     if past_key_values is not None:
+         if isinstance(past_key_values, Cache):
+             cache_length = past_key_values.get_seq_length()
+-            past_length = past_key_values.seen_tokens
++            past_length = past_key_values.get_seq_length()
+         else:
+             cache_length = past_length = past_key_values[0][0].shape[2]
+ 
+--- a/MiniCPMO45/utils.py
++++ b/MiniCPMO45/utils.py
+@@ -28,6 +28,7 @@
+ import torch.nn.functional as F
+ import torch.nn.utils.parametrize as P
+ from transformers.cache_utils import DynamicCache
++from .cache_compat import cache_tensors, has_cache_tensors, set_cache_tensor, set_cache_tensors
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -593,15 +594,15 @@
+ 
+         new_cache = DynamicCache()
+         num_layers = (
+-            len(self.past_key_values.key_cache)
+-            if hasattr(self.past_key_values, "key_cache")
++            len(cache_tensors(self.past_key_values, 'keys'))
++            if has_cache_tensors(self.past_key_values)
+             else len(self.past_key_values)
+         )
+ 
+         for layer_idx in range(num_layers):
+-            if hasattr(self.past_key_values, "key_cache"):
+-                key = self.past_key_values.key_cache[layer_idx][:, :, -self.token_window_size :, :]
+-                value = self.past_key_values.value_cache[layer_idx][:, :, -self.token_window_size :, :]
++            if has_cache_tensors(self.past_key_values):
++                key = cache_tensors(self.past_key_values, 'keys')[layer_idx][:, :, -self.token_window_size :, :]
++                value = cache_tensors(self.past_key_values, 'values')[layer_idx][:, :, -self.token_window_size :, :]
+             else:
+                 key = self.past_key_values[layer_idx][0][:, :, -self.token_window_size :, :]
+                 value = self.past_key_values[layer_idx][1][:, :, -self.token_window_size :, :]
+@@ -659,11 +660,11 @@
+             return
+ 
+         # Step 1: Truncate KV cache - keep sink and last chunk
+-        device = self.past_key_values.key_cache[0].device
+-        dtype = self.past_key_values.key_cache[0].dtype
++        device = cache_tensors(self.past_key_values, 'keys')[0].device
++        dtype = cache_tensors(self.past_key_values, 'keys')[0].dtype
+ 
+         new_cache = DynamicCache()
+-        num_layers = len(self.past_key_values.key_cache)
++        num_layers = len(cache_tensors(self.past_key_values, 'keys'))
+ 
+         # Calculate position delta for reindexing
+         original_start_pos = current_kv_len - last_chunk_len
+@@ -676,8 +677,8 @@
+         sin = sin.unsqueeze(0).unsqueeze(0)
+ 
+         for layer_idx in range(num_layers):
+-            key_full = self.past_key_values.key_cache[layer_idx]
+-            value_full = self.past_key_values.value_cache[layer_idx]
++            key_full = cache_tensors(self.past_key_values, 'keys')[layer_idx]
++            value_full = cache_tensors(self.past_key_values, 'values')[layer_idx]
+ 
+             # Extract sink and last chunk
+             key_sink = key_full[:, :, :sink_len, :]
+@@ -948,9 +949,9 @@
+         return 0
+ 
+     if isinstance(cache, DynamicCache):
+-        if not cache.key_cache or not cache.key_cache[0].numel():
++        if not cache_tensors(cache, 'keys') or not cache_tensors(cache, 'keys')[0].numel():
+             return 0
+-        return cache.key_cache[0].shape[-2]
++        return cache_tensors(cache, 'keys')[0].shape[-2]
+ 
+     if isinstance(cache, tuple):
+         return cache[0][0].shape[2]
+@@ -1101,7 +1102,7 @@
+     old_positions = None
+     new_positions = None
+     if suffix_len > 0:
+-        device = cache.key_cache[0].device
++        device = cache_tensors(cache, 'keys')[0].device
+         old_positions = torch.arange(
+             suffix_offset,
+             suffix_offset + suffix_len,
+@@ -1118,9 +1119,9 @@
+     keep_len = total_len - length
+ 
+     # Process each layer (in-place modification)
+-    for layer_idx in range(len(cache.key_cache)):
+-        key_tensor = cache.key_cache[layer_idx]
+-        value_tensor = cache.value_cache[layer_idx]
++    for layer_idx in range(len(cache_tensors(cache, 'keys'))):
++        key_tensor = cache_tensors(cache, 'keys')[layer_idx]
++        value_tensor = cache_tensors(cache, 'values')[layer_idx]
+ 
+         if not key_tensor.numel():
+             continue
+@@ -1143,11 +1144,11 @@
+                     inv_freq_cache,
+                 )
+ 
+-            cache.key_cache[layer_idx] = torch.cat([prefix_keys, suffix_keys], dim=-2).contiguous()
+-            cache.value_cache[layer_idx] = torch.cat([prefix_values, suffix_values], dim=-2).contiguous()
++            set_cache_tensor(cache, 'keys', layer_idx, torch.cat([prefix_keys, suffix_keys], dim=-2).contiguous())
++            set_cache_tensor(cache, 'values', layer_idx, torch.cat([prefix_values, suffix_values], dim=-2).contiguous())
+         else:
+-            cache.key_cache[layer_idx] = prefix_keys.contiguous()
+-            cache.value_cache[layer_idx] = prefix_values.contiguous()
++            set_cache_tensor(cache, 'keys', layer_idx, prefix_keys.contiguous())
++            set_cache_tensor(cache, 'values', layer_idx, prefix_values.contiguous())
+ 
+     cache.crop(keep_len)
+     cache._seen_tokens = max(keep_len, 0)
+@@ -1327,8 +1328,8 @@
+         if self.cache is None:
+             return 0
+         if isinstance(self.cache, DynamicCache):
+-            if len(self.cache.key_cache) > 0 and self.cache.key_cache[0].numel() > 0:
+-                return self.cache.key_cache[0].shape[2]
++            if len(cache_tensors(self.cache, 'keys')) > 0 and cache_tensors(self.cache, 'keys')[0].numel() > 0:
++                return cache_tensors(self.cache, 'keys')[0].shape[2]
+             return 0
+         # Tuple cache format
+         return self.cache[0][0].shape[2]
+@@ -1707,14 +1708,14 @@
+         if isinstance(self.cache, DynamicCache):
+             # DynamicCache
+             new_key_cache = [
+-                k[:, :, start:end, :].clone() if clone else k[:, :, start:end, :] for k in self.cache.key_cache
++                k[:, :, start:end, :].clone() if clone else k[:, :, start:end, :] for k in cache_tensors(self.cache, 'keys')
+             ]
+             new_value_cache = [
+-                v[:, :, start:end, :].clone() if clone else v[:, :, start:end, :] for v in self.cache.value_cache
++                v[:, :, start:end, :].clone() if clone else v[:, :, start:end, :] for v in cache_tensors(self.cache, 'values')
+             ]
+             new_cache = DynamicCache()
+-            new_cache.key_cache = new_key_cache
+-            new_cache.value_cache = new_value_cache
++            set_cache_tensors(new_cache, 'keys', new_key_cache)
++            set_cache_tensors(new_cache, 'values', new_value_cache)
+             return new_cache
+         else:
+             # Tuple cache
+@@ -1730,8 +1731,8 @@
+         if cache is None:
+             return 0
+         if isinstance(cache, DynamicCache):
+-            if len(cache.key_cache) > 0 and cache.key_cache[0].numel() > 0:
+-                return cache.key_cache[0].shape[2]
++            if len(cache_tensors(cache, 'keys')) > 0 and cache_tensors(cache, 'keys')[0].numel() > 0:
++                return cache_tensors(cache, 'keys')[0].shape[2]
+             return 0
+ 
+         if cache and cache[0] and cache[0][0] is not None:
+@@ -1747,10 +1748,10 @@
+ 
+         if isinstance(cache1, DynamicCache):
+             new_cache = DynamicCache()
+-            new_cache.key_cache = [torch.cat([k1, k2], dim=2) for k1, k2 in zip(cache1.key_cache, cache2.key_cache)]
+-            new_cache.value_cache = [
+-                torch.cat([v1, v2], dim=2) for v1, v2 in zip(cache1.value_cache, cache2.value_cache)
+-            ]
++            set_cache_tensors(new_cache, 'keys', [torch.cat([k1, k2], dim=2) for k1, k2 in zip(cache_tensors(cache1, 'keys'), cache_tensors(cache2, 'keys'))])
++            set_cache_tensors(new_cache, 'values', [
++                torch.cat([v1, v2], dim=2) for v1, v2 in zip(cache_tensors(cache1, 'values'), cache_tensors(cache2, 'values'))
++            ])
+             return new_cache
+         else:
+             return tuple(
+@@ -1767,7 +1768,7 @@
+             return cache
+ 
+         if isinstance(cache, DynamicCache):
+-            device = cache.key_cache[0].device if cache.key_cache else None
++            device = cache_tensors(cache, 'keys')[0].device if cache_tensors(cache, 'keys') else None
+         else:
+             device = cache[0][0].device if cache and cache[0] else None
+ 
+@@ -1781,10 +1782,10 @@
+ 
+         if isinstance(cache, DynamicCache):
+             new_key_cache = []
+-            for k in cache.key_cache:
++            for k in cache_tensors(cache, 'keys'):
+                 new_k = realign_rotary_suffix(k, old_positions, new_positions, rope_theta, self._rope_inv_freq_cache)
+                 new_key_cache.append(new_k)
+-            cache.key_cache = new_key_cache
++            set_cache_tensors(cache, 'keys', new_key_cache)
+             return cache
+         else:
+             new_cache = []
+--- /dev/null
++++ b/MiniCPMO45/cache_compat.py
+@@ -0,0 +1,38 @@
++"""Tensor access for legacy and layer-based Transformers DynamicCache."""
++import torch
++from transformers.cache_utils import DynamicLayer
++
++
++def has_cache_tensors(cache):
++    return hasattr(cache, 'layers') or hasattr(cache, 'key_cache')
++
++
++def cache_tensors(cache, kind):
++    legacy = 'key_cache' if kind == 'keys' else 'value_cache'
++    if hasattr(cache, legacy):
++        return getattr(cache, legacy)
++    return [getattr(layer, kind) if getattr(layer, kind) is not None else torch.empty(0)
++            for layer in cache.layers]
++
++
++def set_cache_tensor(cache, kind, index, tensor):
++    legacy = 'key_cache' if kind == 'keys' else 'value_cache'
++    if hasattr(cache, legacy):
++        getattr(cache, legacy)[index] = tensor
++        return
++    while len(cache.layers) <= index:
++        cache.layers.append(DynamicLayer())
++    layer = cache.layers[index]
++    if not layer.is_initialized:
++        layer.lazy_initialization(tensor)
++    setattr(layer, kind, tensor)
++
++
++def set_cache_tensors(cache, kind, tensors):
++    legacy = 'key_cache' if kind == 'keys' else 'value_cache'
++    if hasattr(cache, legacy):
++        setattr(cache, legacy, tensors)
++        return
++    for i, tensor in enumerate(tensors):
++        set_cache_tensor(cache, kind, i, tensor)
++    del cache.layers[len(tensors):]
+--- a/MiniCPMO45/cache_compat.py
++++ b/MiniCPMO45/cache_compat.py
+@@ -36,3 +36,11 @@
+     for i, tensor in enumerate(tensors):
+         set_cache_tensor(cache, kind, i, tensor)
+     del cache.layers[len(tensors):]
++
++
++def cache_seq_length(cache):
++    if cache is None:
++        return 0
++    if hasattr(cache, 'get_seq_length'):
++        return cache.get_seq_length()
++    return cache[0][0].shape[2]
+--- a/MiniCPMO45/modeling_minicpmo_unified.py
++++ b/MiniCPMO45/modeling_minicpmo_unified.py
+@@ -50,7 +50,7 @@
+ from transformers import TextIteratorStreamer
+ from transformers.activations import ACT2FN
+ from transformers.cache_utils import Cache
+-from .cache_compat import cache_tensors, has_cache_tensors, set_cache_tensor, set_cache_tensors
++from .cache_compat import cache_seq_length, cache_tensors, has_cache_tensors, set_cache_tensor, set_cache_tensors
+ from transformers.cache_utils import DynamicCache
+ from transformers.cache_utils import EncoderDecoderCache
+ from transformers.cache_utils import StaticCache
+@@ -1497,7 +1497,7 @@
+ 
+             # whisper's past_key_values management (core)
+             if self.audio_past_key_values is not None:
+-                cache_length = self.audio_past_key_values[0][0].shape[2]
++                cache_length = cache_seq_length(self.audio_past_key_values)
+                 apm_max_len = self.apm.embed_positions.weight.shape[0]
+                 if cache_length + max_seq_len >= apm_max_len:
+                     logger.warning(
+@@ -1517,7 +1517,7 @@
+                 current_seq_len = current_seq_len - prefix_to_remove - suffix_to_remove
+             # calculate history length (if there is KV cache)
+             if self.audio_past_key_values is not None:
+-                past_len = self.audio_past_key_values[0][0].shape[2]  # get history sequence length
++                past_len = cache_seq_length(self.audio_past_key_values)  # get history sequence length
+                 total_seq_len = past_len + current_seq_len
+             else:
+                 past_len = 0
+@@ -1535,7 +1535,7 @@
+             if hasattr(self, "_debug_prefill") and self._debug_prefill:
+                 wavform_sum = wavforms.sum().item()
+                 past_kv_info = (
+-                    "None" if self.audio_past_key_values is None else f"len={self.audio_past_key_values[0][0].shape[2]}"
++                    "None" if self.audio_past_key_values is None else f"len={cache_seq_length(self.audio_past_key_values)}"
+                 )
+                 print(
+                     f"[DEBUG audio_embed] wavforms sum={wavform_sum:.6f}, shape={wavforms.shape}, past_kv={past_kv_info}"
+@@ -2801,7 +2801,7 @@
+                 logger.debug(f"[Speculative] Cloned EncoderDecoderCache with length {audio_cache_length}")
+             # 处理 tuple 格式（兼容旧格式）
+             elif isinstance(self.audio_past_key_values, tuple) and len(self.audio_past_key_values) > 0:
+-                audio_cache_length = self.audio_past_key_values[0][0].shape[2]
++                audio_cache_length = cache_seq_length(self.audio_past_key_values)
+                 audio_cache_checksum = self.audio_past_key_values[0][0].sum().item()
+                 # 深度克隆 audio_past_key_values（tuple of tuples of tensors）
+                 audio_past_key_values_clone = tuple(
+--- a/MiniCPMO45/cache_compat.py
++++ b/MiniCPMO45/cache_compat.py
+@@ -24,7 +24,10 @@
+         cache.layers.append(DynamicLayer())
+     layer = cache.layers[index]
+     if not layer.is_initialized:
+-        layer.lazy_initialization(tensor)
++        try:
++            layer.lazy_initialization(tensor)
++        except TypeError:
++            layer.lazy_initialization(tensor, tensor)
+     setattr(layer, kind, tensor)
+ 
+ 
+--- a/MiniCPMO45/modeling_minicpmo_unified.py
++++ b/MiniCPMO45/modeling_minicpmo_unified.py
+@@ -5810,6 +5810,13 @@
+         self.fc1 = nn.Linear(self.embed_dim, config.encoder_ffn_dim)
+         self.fc2 = nn.Linear(config.encoder_ffn_dim, self.embed_dim)
+         self.final_layer_norm = nn.LayerNorm(self.embed_dim)
++        import inspect
++
++        self._past_key_value_arg = (
++            "past_key_values"
++            if "past_key_values" in inspect.signature(self.self_attn.forward).parameters
++            else "past_key_value"
++        )
+ 
+     def forward(
+         self,
+@@ -5822,13 +5829,14 @@
+     ) -> torch.Tensor:
+         residual = hidden_states
+         hidden_states = self.self_attn_layer_norm(hidden_states)
+-        attention_outputs = self.self_attn(
+-            hidden_states=hidden_states,
+-            attention_mask=attention_mask,
+-            layer_head_mask=layer_head_mask,
+-            output_attentions=output_attentions,
+-            past_key_value=past_key_values,
+-        )
++        attn_kwargs = {
++            "hidden_states": hidden_states,
++            "attention_mask": attention_mask,
++            "layer_head_mask": layer_head_mask,
++            "output_attentions": output_attentions,
++            getattr(self, "_past_key_value_arg", "past_key_value"): past_key_values,
++        }
++        attention_outputs = self.self_attn(**attn_kwargs)
+         hidden_states, attn_weights = attention_outputs[:2]
+         # Transformers 4.57 updates the supplied cache in place and returns two
+         # values; older Whisper attention also returned the updated cache.

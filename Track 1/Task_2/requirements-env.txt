@@ -1,4 +1,4 @@
-# Overlay for the PPU image. Install with --target and --no-deps.
+# Overlay for the container environment image. Install with --target and --no-deps.
 transformers==4.57.6
 tokenizers==0.22.2
 huggingface-hub==0.36.2

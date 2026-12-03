@@ -50,11 +50,19 @@ def duplex(args, parser):
             parser.error(f"Missing path for {name}: {path}")
     if not (args.duplex_repo / "core" / "processors" / "unified.py").is_file():
         parser.error("--duplex-repo must contain core/processors/unified.py")
+    from .runtime import check_runtime
+
+    try:
+        runtime_lock = check_runtime(args.duplex_repo, args.adapter)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     root = args.output / args.subset
     code_root = Path(__file__).resolve().parents[1]
     with run_lock(root):
         if (root / "data").exists():
             parser.error(f"Output already used: {root}. Choose a new run directory.")
+        from .common import save
+        save(root / "runtime.json", runtime_lock)
         if args.test_manifest:
             manifest = prepare_test(
                 args.test_manifest,
@@ -137,7 +145,12 @@ def main():
         choices=("all", "acoustic", "infer"),
         default="all",
     )
-    parser.add_argument("--duplex-repo", type=Path)
+    parser.add_argument(
+        "--duplex-repo",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "runtime" / "MiniCPM-o-Demo",
+        help="Duplex runtime directory (defaults to the bundled pinned Demo)",
+    )
     parser.add_argument("--reference-audio", type=Path)
     parser.add_argument("--asr-model", type=Path)
     parser.add_argument("--aligner", type=Path)

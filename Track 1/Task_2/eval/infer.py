@@ -1,5 +1,5 @@
 """FDB serial send/wait/pop/pacing; dual media/wall software sinks. No VAD.
-Backend is the unmodified frozen colleague UnifiedProcessor, called in-process.
+Backend uses the pinned MiniCPM-o-Demo runtime with the Task 2 compatibility patch.
 Transport network latency is not included. Playback is a software sink, not hardware.
 """
 
@@ -87,7 +87,6 @@ def run(row, b, model):
     error = None
     finish = "hard_limit"
     first_audio = None
-    delegate_locked = False
     play_end = 0.0
     events = []
     last_send = None
@@ -229,7 +228,7 @@ def run(row, b, model):
             input_frames.append(x)
             sent = now()
             last_send = sent
-            r = b.step(x, force_listen=delegate_locked)
+            r = b.step(x)
             received = now()
             if r.is_listen:
                 if active is not None:
@@ -269,16 +268,9 @@ def run(row, b, model):
                 text=r.text,
                 input_kind=kind,
                 generated_samples=len(raw),
-                is_delegate=r.is_delegate,
-                delegate_text=r.delegate_text,
             )
             steps.append(step)
             b.finalize()
-            # Match frozen client: keep sending input, force listen after a delegate.
-            if r.is_delegate:
-                delegate_locked = True
-                if active is not None:
-                    active = None
         while pending:
             y, parts = pop_frame()
             emit(y, parts, len(media), now())

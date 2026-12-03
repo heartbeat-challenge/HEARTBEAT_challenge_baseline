@@ -7,10 +7,46 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 from .common import MODEL_NAME, ROOT, save
+
+
+_LAST_JUDGE_CALL = 0.0
+
+
+def _rate_limit_path() -> Path:
+    digest = hashlib.sha256(str(ROOT.resolve()).encode("utf-8")).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / f"heartbeat_judge_rate_{digest}.lock"
+
+
+def _wait_rate_limit(gate: threading.Lock, interval: float = 2.0) -> None:
+    global _LAST_JUDGE_CALL
+    with gate:
+        try:
+            fd = os.open(_rate_limit_path(), os.O_RDWR | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "r+", encoding="utf-8") as rate:
+                fcntl.flock(rate, fcntl.LOCK_EX)
+                rate.seek(0)
+                previous = float(rate.read().strip() or "0")
+                wait = max(0.0, interval - (time.time() - previous))
+                if wait > 0:
+                    time.sleep(wait)
+                now = time.time()
+                rate.seek(0)
+                rate.truncate()
+                rate.write(str(now))
+                rate.flush()
+                _LAST_JUDGE_CALL = now
+                return
+        except OSError:
+            wait = max(0.0, interval - (time.time() - _LAST_JUDGE_CALL))
+            if wait > 0:
+                time.sleep(wait)
+            _LAST_JUDGE_CALL = time.time()
 
 
 def call_judge(model, payload):
@@ -141,16 +177,7 @@ def main():
         for attempt in range(3):
             if stop.is_set():
                 raise RuntimeError("judge halted after authentication error")
-            with gate:
-                with open(ROOT / ".judge_rate", "a+") as rate:
-                    fcntl.flock(rate, fcntl.LOCK_EX)
-                    rate.seek(0)
-                    previous = float(rate.read() or "0")
-                    time.sleep(max(0, 2 - (time.time() - previous)))
-                    rate.seek(0)
-                    rate.truncate()
-                    rate.write(str(time.time()))
-                    rate.flush()
+            _wait_rate_limit(gate)
             try:
                 response = call_judge(model, payload)
             except (ValueError, KeyError, OSError) as error:

@@ -7,6 +7,7 @@ import statistics
 
 from .common import MODEL_NAME, ROOT, TYPES, save
 from .point_reference import point
+from .alignment import output_evidence
 
 CONTINUATION_TYPES = {"backchannel", "background_speech"}
 EVENT_TYPES = {"cut", *CONTINUATION_TYPES}
@@ -22,11 +23,12 @@ def static_trigger(row, run, acoustic):
     index = min(len(run["steps"]) - 1, max(0, int(event_words[0]["start_s"])))
     delivery = run["steps"][index]["sent_wall_s"]
     by_turn = collections.defaultdict(list)
-    for turn in acoustic["turns"]:
-        alignment = turn["alignment"]
-        if alignment["valid"]:
-            by_turn[turn["turn_id"]].extend(alignment["words"])
+    words, gaps = output_evidence(run, acoustic)
+    for w in words:
+        by_turn[w["turn_id"]].append(w)
     for turn_id, words in by_turn.items():
+        if any(g["turn_id"] == turn_id and g.get("wall_start_s", float("-inf")) <= delivery <= g.get("wall_end_s", float("inf")) for g in gaps):
+            continue
         if words and min(w["wall_start_s"] for w in words) < delivery < max(
             w["wall_end_s"] for w in words
         ):
@@ -145,7 +147,7 @@ def main():
         "subset": a.subset,
         "n": len(details),
         "expected": len(rows),
-        "scope": "smoke" if a.limit else "provided_partition",
+        "scope": "subset" if a.limit else "provided_partition",
         "inference_completed": len(details),
         "asr_completed": len(details),
         "judge_completed": 0 if a.acoustic_only else len(details),

@@ -12,7 +12,7 @@
 
 </div>
 
-**Track II 的 Audio Test 和 Video Test 均已开放报名，暂未开放提交。** 两个公开 Dev 榜继续接受提交。[比赛入口、报名与提交指南](Track%202/README_zh.md#codabench)
+**Track I 公开 Dev 榜（Task 1 Offline 与 Task 2 Online）现已开放提交！** [Track I 报名与提交指南](Track%201/README_zh.md#codabench) · **Track II 的 Audio Test 和 Video Test 均已开放报名，暂未开放提交。** Track II 两个公开 Dev 榜继续接受提交。[Track II 报名与提交指南](Track%202/README_zh.md#codabench)
 
 HEARTBEAT 关注实时交互中的核心问题：**系统应该何时回应，以及回应什么？** 本次 Challenge 面向连续音频与音视频输入，评测系统持续理解上下文、识别交互时机并作出适当回应的能力。
 

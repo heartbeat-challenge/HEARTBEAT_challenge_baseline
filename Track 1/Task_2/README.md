@@ -108,6 +108,6 @@ done
 
 ### Scoring rules
 
-- After the user finishes speaking, the model must start replying **within 2 seconds**. When the user interrupts, the model must stop **within 2 seconds**.
+- After the user finishes speaking, the model must start replying **within 1 second**. When the user interrupts, the model must stop **within 1 second**.
 - Behavior scores and content scores are reported separately.
 - The model's reply audio is split into 24-second pieces, and each piece goes through speech recognition to find when each word was spoken. If the timing in one piece looks wrong, only that piece is dropped; the rest of the reply is still used for scoring.

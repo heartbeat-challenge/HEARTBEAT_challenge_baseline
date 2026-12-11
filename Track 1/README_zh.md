@@ -66,35 +66,35 @@ Task 1 短跑试训可加 `--limit 16 --max-steps 2`；断点续训可加 `--res
 
 ### Codabench
 
-**Track I 的两个公开 Dev 榜**均已开放提交：
+**Track I 的公开 Dev 榜与 Test 榜**均已开放提交：
 
-| 任务 | 公开 Dev 榜 | Dev 样本数 | 核心指标 |
-|---|---|---|---|
-| **Task 1 · 离线评测** | [Task 1 Offline Dev](https://www.codabench.org/competitions/18811/) | 1,000 | Accuracy |
-| **Task 2 · 在线评测** | [Task 2 Online Dev](https://www.codabench.org/competitions/18810/) | 2,000（1,000 Static + 1,000 Dynamic） | Behavior Macro、Semantic Mean、Response / Cut Stop Latency |
+| 任务 | Test 数据 | Test 榜 | 公开 Dev 榜 | 样本数（Dev / Test） | 核心指标 |
+|---|---|---|---|---|---|
+| **Task 1 · 离线评测** | [Hugging Face · Task 1 Test](https://huggingface.co/inclusionAI/Realtime-Venus/tree/main/data/HEARTBEAT_Challenge/track1/test/Task1) | [Task 1 Offline Test](https://www.codabench.org/competitions/18878/) | [Task 1 Offline Dev](https://www.codabench.org/competitions/18811/) | 1,000 / 1,000 | Accuracy |
+| **Task 2 · 在线评测** | [Hugging Face · Task 2 Test](https://huggingface.co/inclusionAI/Realtime-Venus/tree/main/data/HEARTBEAT_Challenge/track1/test/Task2) | [Task 2 Online Test](https://www.codabench.org/competitions/18880/) | [Task 2 Online Dev](https://www.codabench.org/competitions/18810/) | 2,000 / 2,000（各含 1,000 Static + 1,000 Dynamic） | Behavior Macro、Semantic Mean、Response / Cut Stop Latency |
 
-1. **报名。** 登录 Codabench 并打开对应比赛页面，在 **My Submissions** 中勾选同意比赛条款并点击 **Register**。本赛道已开启自动审核（`registration_auto_approve: true`），点击报名后即可直接提交。
-2. **准备 Dev 预测结果。** 在本地对 Dev 集运行推理，并按下方格式要求整理预测文件，需包含全部 Dev `sample_id`。
-3. **提交到 Dev 榜。** 在 **My Submissions** 上传 `.zip` 压缩包。每场比赛每队**每天最多提交 2 次**。状态显示 **Finished** 后，可在 **Results** 查看排行榜。
+1. **报名。** 请使用报名 HEARTBEAT 时的相同邮箱登录 Codabench，打开对应的 Dev 或 Test 比赛页面，在 **My Submissions** 中勾选同意比赛条款并点击 **Register**。本赛道已开启自动审核（`registration_auto_approve: true`），点击报名后即可直接提交。
+2. **准备预测结果。** 在本地对 Dev 或 Test 集运行推理，并按下方格式要求整理预测文件，需包含目标集合的全部 `sample_id`。
+3. **提交到排行榜。** 在 **My Submissions** 上传 `.zip` 压缩包。每场比赛每队**每天最多提交 2 次**。状态显示 **Finished** 后，可在 **Results** 查看排行榜。
 
-#### Task 1 · 离线评测（Dev）
+#### Task 1 · 离线评测（Dev & Test）
 
 - **任务形式：** 给定音频前缀与助手指令，从四个候选（`A` / `B` / `C` / `D`）中选择唯一答案，题型均衡覆盖 **动作选择（50%：`WAIT`、`RESPOND`、`CONTINUE`、`YIELD`）** 与 **对话内容（50%）**。
-- **提交格式：** 上传包含 `predictions.jsonl`（推荐，与 `Task_1/eval/infer.py` 输出一致）或 `predictions.csv` 的 `.zip` 压缩包：
+- **提交格式：** 上传包含 `predictions.jsonl`（推荐，与 `Task_1/eval/infer.py` 输出一致）或 `predictions.csv` 的 `.zip` 压缩包，覆盖全部 1,000 条样本（`00001`–`01000`）：
   ```json
   {"sample_id": "00001", "prediction": "B"}
   {"sample_id": "00002", "prediction": "A"}
   ```
 - **评测指标：**
-  - **Accuracy** *（主排序指标）*：全部 1,000 条 Dev 样本的 Top-1 准确率。缺失、无效或无法解析的预测计为错误。
+  - **Accuracy** *（主排序指标）*：全部 1,000 条 Dev 或 Test 样本的 Top-1 准确率。缺失、无效或无法解析的预测计为错误。
   - **Coverage**：包含有效 `A`/`B`/`C`/`D` 预测的样本比例。
 
-#### Task 2 · 在线评测（Dev）
+#### Task 2 · 在线评测（Dev & Test）
 
-- **Static 与 Dynamic 子集：**
+- **Static 与 Dynamic 子集（Dev / Test 各自包含）：**
   - **Static（1,000 条 — 500 中文 + 500 英文）：** 交互事件（`cut`、`backchannel`、`background_speech`）在固定时间戳预混入 `input_audio`。
   - **Dynamic（1,000 条 — 500 中文 + 500 英文）：** 评测框架等待模型进入主动说话状态后，动态注入事件音频 `event_audio`。
-- **提交格式（带时间戳文本模式）：** 为实现 Codabench Dev 榜的快速无 GPU 自动评测，请上传包含 `static.jsonl`（1,000 条 `Static_*`）和 `dynamic.jsonl`（1,000 条 `Dynamic_*`）的 `.zip` 压缩包（也兼容合并为一个包含全部 2,000 条的 `predictions.jsonl`）：
+- **提交格式（带时间戳文本模式）：** 为实现 Codabench Dev 与 Test 榜的快速无 GPU 自动评测，请上传包含 `static.jsonl`（1,000 条 `Static_*`）和 `dynamic.jsonl`（1,000 条 `Dynamic_*`）的 `.zip` 压缩包（也兼容合并为一个包含全部 2,000 条的 `predictions.jsonl`）：
   ```json
   {
     "sample_id": "Static_CN_00001",
@@ -113,7 +113,7 @@ Task 1 短跑试训可加 `--limit 16 --max-steps 2`；断点续训可加 `--res
   - **Semantic Mean（`semantic_mean`，0–4 分，越高越好）：** 由 **DeepSeek-V4.1-Flash** 盲审打分。
   - **时间延迟（越低越好）：** `response_start` 的 **Response Latency（`response_latency_s`）** 与 `cut` 的 **Cut Stop Latency（`cut_stop_latency_s`）**。
 
-*注：Codabench Task 2 Dev 采用带时间戳文本轻量化评测；最终隐藏 Test 集评测遵循官网 [heartbeat-challenge.github.io](https://heartbeat-challenge.github.io/) 公布的音频与系统提交协议。*
+*注：Codabench Task 2 Dev 与 Test 榜采用带时间戳文本轻量化评测；最终容器/系统提交评测遵循官网 [heartbeat-challenge.github.io](https://heartbeat-challenge.github.io/) 公布的音频与系统提交协议。*
 
 ### 本地评测
 

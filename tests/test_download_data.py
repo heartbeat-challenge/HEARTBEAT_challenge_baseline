@@ -22,11 +22,22 @@ class DownloadTests(unittest.TestCase):
     def setUpClass(cls):
         cls.inventory, cls.reference = d.load_assets()
 
-    def test_all_nine_and_66_packs(self):
-        self.assertEqual(len(d.select_partitions()), 9)
+    def test_all_eleven_and_70_packs(self):
+        self.assertEqual(len(d.select_partitions()), 11)
         files = d.selected_files(self.inventory, d.select_partitions())
-        self.assertEqual(len(files), 66)
-        self.assertEqual(sum(x['bytes'] for x in files.values()), 599826551742)
+        self.assertEqual(len(files), 70)
+        self.assertEqual(sum(x['bytes'] for x in files.values()), 629789684019)
+
+    def test_track2_test_inputs(self):
+        for task, count, packs in [('task2_audio', 938, 1), ('task1_video', 1000, 3)]:
+            args = d.parser().parse_args(['--track', '2', '--task', task, '--split', 'test'])
+            parts = d.select_partitions(args.track, args.task, args.split)
+            self.assertEqual(parts, [f'track2/{task}/test'])
+            index = d.filtered_index(self.reference, self.inventory, parts)
+            self.assertEqual(index['venus']['row_count'], count)
+            self.assertEqual(len(d.selected_files(self.inventory, parts)), packs)
+            attrs = json.loads(index['refs'][d.PREFIX + parts[0] + '/00000/.zattrs'])
+            self.assertEqual(attrs['num_rows'], count)
 
     def test_each_partition_contains_only_its_own_packs(self):
         for p in d.PARTITIONS:
@@ -39,7 +50,7 @@ class DownloadTests(unittest.TestCase):
 
     def test_task_numbers_apply_to_both_tracks(self):
         parts = d.select_partitions(tasks=['1'])
-        self.assertEqual(len(parts), 4)
+        self.assertEqual(len(parts), 5)
         self.assertIn('track2/task1_video/dev', parts)
         self.assertNotIn('track2/task2_audio/dev', parts)
 

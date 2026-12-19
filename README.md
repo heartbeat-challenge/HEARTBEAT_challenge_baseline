@@ -12,7 +12,7 @@
 
 </div>
 
-**Track I Public Dev leaderboards (Task 1 Offline & Task 2 Online) are now open for submissions!** [Track I Codabench guide](Track%201/README.md#codabench) · **Registration is open for Track II Audio Test and Video Test. Test submissions are closed for now.** Both Track II Public Dev leaderboards continue to accept submissions. [Track II Codabench guide](Track%202/README.md#codabench)
+**Track I Public Dev leaderboards (Task 1 Offline & Task 2 Online) are now open for submissions!** [Track I Codabench guide](Track%201/README.md#codabench) · **Track II Audio Test and Video Test are open for registration and submissions.** Both Track II Public Dev leaderboards continue to accept submissions. [Track II Codabench guide](Track%202/README.md#codabench)
 
 HEARTBEAT studies a central question in real-time interaction: **when should a system respond, and what should it say?** The challenge evaluates systems that listen to continuous audio or observe continuous audio-visual streams, understand the evolving context, and respond at the appropriate moment.
 
@@ -89,7 +89,7 @@ The Bash entry point works on macOS, Linux and Windows with WSL/Git Bash. Withou
 
 ## Choose your data
 
-The release contains **132,571 records across nine partitions**, approximately **599.83 GB** in packed form. Download only the partitions required for your experiments.
+The release contains **134,509 records across 11 partitions**, approximately **629.79 GB** in packed form. Download only the partitions required for your experiments.
 
 | Track | Task identifier | Split | Subset | Records | Packed size |
 |---|---|---|---|---:|---:|
@@ -100,8 +100,17 @@ The release contains **132,571 records across nine partitions**, approximately *
 | I | `task2` | `dev` | `static` | 1,000 | 0.24 GB |
 | II | `task1_video` | `train` | — | 30,000 | 294.31 GB |
 | II | `task1_video` | `dev` | — | 1,000 | 9.28 GB |
+| II | `task1_video` | `test` | — | 1,000 | 27.31 GB |
 | II | `task2_audio` | `train` | — | 29,371 | 84.12 GB |
 | II | `task2_audio` | `dev` | — | 1,200 | 3.53 GB |
+| II | `task2_audio` | `test` | — | 938 | 2.65 GB |
+
+From the repository root, run either command to export Track II Test media and questions to Parquet. Reference answers are withheld.
+
+```bash
+python data.py --track 2 --task task2_audio --split test --output-dir downloads/audio_test
+python data.py --track 2 --task task1_video --split test --output-dir downloads/video_test
+```
 
 Sizes are rounded decimal GB. In command-line filters, `--task 1` selects `task1` in Track I and `task1_video` in Track II; `--task 2` selects `task2` and `task2_audio`, respectively.
 
@@ -115,7 +124,7 @@ bash data.sh --track 2 --split train --dry-run
 |---|---|
 | `--track` | `1`, `2`, or multiple values such as `1 2` |
 | `--task` | `1`, `2`, or a task identifier such as `task1_video` |
-| `--split` | `train`, `dev`, or both |
+| `--split` | `train`, `dev`, or `test` (Track II only for `test`), individually or together |
 | `--subset` | `dynamic` or `static`; only applies to Track I / Task 2 / dev |
 | `--format` | `parquet` (default), `json`, or `packed` |
 | `--output-dir` | Directory for downloaded and exported data |
@@ -124,7 +133,7 @@ bash data.sh --track 2 --split train --dry-run
 | `--list` | List all available partitions |
 | `--all` | Select the entire release; use without other selection filters |
 
-Omitted filters include all matching values. For example, `--task 2` includes both tracks and both splits; Track I / Task 2 / dev includes both subsets unless `--subset` is specified. Running without a selection does not start a download.
+Omitted filters include all matching values. For example, `--task 2` includes both tracks and all available splits; Track I / Task 2 / dev includes both subsets unless `--subset` is specified. Running without a selection does not start a download.
 
 ## Download and export
 

@@ -88,9 +88,9 @@ CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 python -m train \
 
 ### Codabench
 
-Audio Test 和 Video Test 均已开放报名，暂未开放提交。两个公开 Dev 榜继续接受提交，各自按选手的最高 **Joint F1** 排名。
+Audio Test 和 Video Test 均已开放报名和提交。两个公开 Dev 榜继续接受提交，各自按选手的最高 **Joint F1** 排名。
 
-| 赛道 | 公开 Dev 榜 | Dev 样本数 | Test 报名 |
+| 赛道 | 公开 Dev 榜 | Dev 样本数 | Test 榜 |
 |---|---|---:|---|
 | Audio | [Audio Dev](https://www.codabench.org/competitions/18747/) | 1,200 | [Audio Test](https://www.codabench.org/competitions/18789/) |
 | Video | [Video Dev](https://www.codabench.org/competitions/18748/) | 1,000 | [Video Test](https://www.codabench.org/competitions/18790/) |
@@ -98,8 +98,22 @@ Audio Test 和 Video Test 均已开放报名，暂未开放提交。两个公开
 **报名邮箱要求。** 无论参加 Audio 还是 Video，你的 Codabench 账号都必须使用报名 HEARTBEAT Challenge 时填写的邮箱。主办方会核对报名记录，邮箱不一致的申请将不予通过。
 
 1. **报名。** 登录 Codabench，打开要参加的比赛，在 **My Submissions** 勾选同意比赛条款，点击 **Register**，等待主办方审核。请为每个要参加的 Dev 或 Test 比赛单独报名。
-2. **准备 Dev 预测。** 审核通过后，在 **Get Started → Files** 下载 starting kit，以其中的示例提交为模板。该场比赛的每个 Dev ID 各占一行，包含各 chunk 的起止时间和模型输出。各 chunk 的必填字段见比赛页面的 **Get Started → How to submit**。
-3. **提交到 Dev 榜。** 在 **My Submissions** 上传 ZIP，压缩包根目录只放一个 UTF-8 文件，命名为 `predictions.jsonl` 或 `predictions.txt`，两者均使用 JSON Lines 格式。平台自动评分，需要文本裁判的题目由主办方统一调用。每位选手在**每场比赛每个 UTC 自然日最多提交 3 次**。状态显示 **Finished** 后，可在 **Results** 查看排行榜。
+2. **准备预测文件。** Dev 提交可参考 Dev 比赛页面 **Get Started → Files** 中的示例。Test 数据请用下方命令导出。所选赛道和分集的每个 ID 各占一行，包含各 chunk 的起止时间和模型输出。
+3. **提交到对应的 Dev 或 Test 榜。** 在 **My Submissions** 上传 ZIP，压缩包根目录只放一个 UTF-8 文件，命名为 `predictions.jsonl` 或 `predictions.txt`，两者均使用 JSON Lines 格式。平台自动评分，需要文本裁判的题目由主办方统一调用。每位选手在**每场比赛每个 UTC 自然日最多提交 3 次**。状态显示 **Finished** 后，可在 **Results** 查看排行榜。
+
+### 下载 Test 输入
+
+在 `Track 2` 目录下运行。Audio 有 938 条，Video 有 1,000 条。
+
+```bash
+python -m pip install -r ../requirements-data.txt
+python ../data.py --track 2 --task task2_audio --split test --output-dir downloads/audio_test
+python ../data.py --track 2 --task task1_video --split test --output-dir downloads/video_test
+```
+
+导出的 Parquet 位于各输出目录的 `export/parquet/track2/<task>/test/00000/data.parquet`，包含 ID、媒体和带时间的问题，不含参考答案。请使用原始 ID 在 Codabench 提交预测。
+
+已下载 Hugging Face 的 `.bin` 文件时，请按原文件名放入对应输出目录下的 `packed/data/HEARTBEAT_Challenge/track2/<task>/test/`。工具会校验并复用文件。
 
 ### 本地评测
 

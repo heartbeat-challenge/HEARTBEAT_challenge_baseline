@@ -12,7 +12,7 @@
 
 </div>
 
-**Track I 公开 Dev 榜（Task 1 Offline 与 Task 2 Online）现已开放提交！** [Track I 报名与提交指南](Track%201/README_zh.md#codabench) · **Track II 的 Audio Test 和 Video Test 均已开放报名，暂未开放提交。** Track II 两个公开 Dev 榜继续接受提交。[Track II 报名与提交指南](Track%202/README_zh.md#codabench)
+**Track I 公开 Dev 榜（Task 1 Offline 与 Task 2 Online）现已开放提交！** [Track I 报名与提交指南](Track%201/README_zh.md#codabench) · **Track II 的 Audio Test 和 Video Test 均已开放报名和提交。** Track II 两个公开 Dev 榜继续接受提交。[Track II 报名与提交指南](Track%202/README_zh.md#codabench)
 
 HEARTBEAT 关注实时交互中的核心问题：**系统应该何时回应，以及回应什么？** 本次 Challenge 面向连续音频与音视频输入，评测系统持续理解上下文、识别交互时机并作出适当回应的能力。
 
@@ -89,7 +89,7 @@ Bash 入口适用于 macOS、Linux，以及 Windows 的 WSL/Git Bash 环境。�
 
 ## 选择所需数据
 
-当前数据发布包含 **132,571 条记录、9 个分区**，打包数据总大小约 **599.83 GB**。参赛者可按实验需要选择分区。
+当前数据发布包含 **134,509 条记录、11 个分区**，打包数据总大小约 **629.79 GB**。参赛者可按实验需要选择分区。
 
 | 赛道 | 任务标识 | 数据划分 | 子集 | 记录数 | 打包大小 |
 |---|---|---|---|---:|---:|
@@ -100,8 +100,17 @@ Bash 入口适用于 macOS、Linux，以及 Windows 的 WSL/Git Bash 环境。�
 | I | `task2` | `dev` | `static` | 1,000 | 0.24 GB |
 | II | `task1_video` | `train` | — | 30,000 | 294.31 GB |
 | II | `task1_video` | `dev` | — | 1,000 | 9.28 GB |
+| II | `task1_video` | `test` | — | 1,000 | 27.31 GB |
 | II | `task2_audio` | `train` | — | 29,371 | 84.12 GB |
 | II | `task2_audio` | `dev` | — | 1,200 | 3.53 GB |
+| II | `task2_audio` | `test` | — | 938 | 2.65 GB |
+
+从仓库根目录按需运行以下命令，将 Track II Test 的媒体和问题导出为 Parquet。答案不公开。
+
+```bash
+python data.py --track 2 --task task2_audio --split test --output-dir downloads/audio_test
+python data.py --track 2 --task task1_video --split test --output-dir downloads/video_test
+```
 
 大小按十进制 GB 四舍五入。命令中的 `--task 1` 在 Track I 对应 `task1`，在 Track II 对应 `task1_video`；`--task 2` 分别对应 `task2` 和 `task2_audio`。
 
@@ -115,7 +124,7 @@ bash data.sh --track 2 --split train --dry-run
 |---|---|
 | `--track` | 选择 `1`、`2`，也可传入多个值，如 `1 2` |
 | `--task` | 选择 `1`、`2` 或具体任务标识，如 `task1_video` |
-| `--split` | 选择 `train`、`dev` 或两者 |
+| `--split` | 可多选 `train`、`dev`、`test`（`test` 仅适用于 Track II） |
 | `--subset` | 选择 `dynamic` 或 `static`，仅用于 Track I / Task 2 / dev |
 | `--format` | 导出为 `parquet`（默认）、`json` 或保留 `packed` 数据 |
 | `--output-dir` | 下载与导出数据的保存目录 |
@@ -124,7 +133,7 @@ bash data.sh --track 2 --split train --dry-run
 | `--list` | 列出全部分区 |
 | `--all` | 选择完整数据发布，不与其他筛选条件同时使用 |
 
-未指定的筛选项包含所有匹配值。例如，`--task 2` 会选择两个赛道的 Task 2，并包含 train 和 dev；选择 Track I / Task 2 / dev 时，若不指定子集，则同时包含 dynamic 和 static。不传入选择参数不会开始下载。
+未指定的筛选项包含所有匹配值。例如，`--task 2` 会选择两个赛道的 Task 2，并包含各自可用的所有分集；选择 Track I / Task 2 / dev 时，若不指定子集，则同时包含 dynamic 和 static。不传入选择参数不会开始下载。
 
 ## 下载与格式转换
 

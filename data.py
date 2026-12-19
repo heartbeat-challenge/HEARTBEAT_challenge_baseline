@@ -179,13 +179,20 @@ def main(argv=None):
         results={}
         for part in parts:
             group=root[download.PREFIX+part];remaining=args.sample_rows
+            expected = reference['venus']['partitions'][part]['rows']
+            if remaining is not None:
+                expected = min(expected, remaining)
+            exported = 0
             for key in sorted(group.group_keys()):
                 n=export_shard(group[key],output/('sample' if args.sample_rows else 'export')/args.format/part/key,args.format,remaining)
+                exported += n
                 results[part+'/'+key]=n
                 print(f'Verified {part}/{key}: {n} rows ({args.format})',flush=True)
                 if remaining is not None:
                     remaining-=n
                     if remaining<=0:break
+            if exported != expected:
+                raise ValueError(f'{part}: expected {expected} rows, exported {exported}')
         download.atomic_json(output/'export-manifest.json',{'data_commit':inventory['data_commit'],'format':args.format,'sample_rows_per_partition':args.sample_rows,'rows':results,'range_download_bytes':store.received if store else 0,'round_trip_verified':True})
     return 0
 

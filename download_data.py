@@ -21,6 +21,7 @@ PARTITIONS = (
     "track1/task2/dev/dynamic", "track1/task2/dev/static",
     "track2/task1_video/train", "track2/task1_video/dev",
     "track2/task2_audio/train", "track2/task2_audio/dev",
+    "track2/task1_video/test", "track2/task2_audio/test",
 )
 
 
@@ -67,7 +68,7 @@ def load_assets():
 def select_partitions(tracks=None, tasks=None, splits=None, subsets=None):
     tracks = {"track" + x.removeprefix("track") for x in (tracks or ["1", "2"])}
     tasks = {x.removeprefix("task") for x in (tasks or ["1", "2"])}
-    splits = set(splits or ["train", "dev"])
+    splits = set(splits or ["train", "dev", "test"])
     subsets = set(subsets or [])
     selected = []
     for partition in PARTITIONS:
@@ -259,12 +260,12 @@ def parser():
                "  python download_data.py --all --dry-run")
     p.add_argument("--track", nargs="+", choices=["1", "2", "track1", "track2"])
     p.add_argument("--task", nargs="+", choices=["1", "2", "task1", "task2", "task1_video", "task2_audio"])
-    p.add_argument("--split", nargs="+", choices=["train", "dev"])
+    p.add_argument("--split", nargs="+", choices=["train", "dev", "test"])
     p.add_argument("--subset", nargs="+", choices=["dynamic", "static"])
-    p.add_argument("--all", action="store_true", help="Download all nine partitions")
+    p.add_argument("--all", action="store_true", help="Download all eleven partitions")
     p.add_argument("--output-dir", type=Path, default=HERE / "downloads", help="Destination (default: ./downloads)")
     p.add_argument("--dry-run", action="store_true", help="Print selection and full byte count; no downloads or writes")
-    p.add_argument("--list", action="store_true", help="List the nine available partitions, then exit")
+    p.add_argument("--list", action="store_true", help="List the eleven available partitions, then exit")
     return p
 
 

@@ -88,9 +88,9 @@ Use `--config` to select a custom recipe. For a short run, add `--limit 16 --max
 
 ### Codabench
 
-Registration is open for Audio Test and Video Test. Test submissions are closed for now. Both Public Dev leaderboards continue to accept submissions and rank participants by their best **Joint F1**.
+Audio Test and Video Test are open for registration and submissions. Both Public Dev leaderboards continue to accept submissions and rank participants by their best **Joint F1**.
 
-| Track | Public Dev leaderboard | Dev samples | Test registration |
+| Track | Public Dev leaderboard | Dev samples | Test leaderboard |
 |---|---|---:|---|
 | Audio | [Audio Dev](https://www.codabench.org/competitions/18747/) | 1,200 | [Audio Test](https://www.codabench.org/competitions/18789/) |
 | Video | [Video Dev](https://www.codabench.org/competitions/18748/) | 1,000 | [Video Test](https://www.codabench.org/competitions/18790/) |
@@ -98,8 +98,22 @@ Registration is open for Audio Test and Video Test. Test submissions are closed 
 **Registration email requirement.** For both Audio and Video, your Codabench account must use the same email address you provided when registering for the HEARTBEAT Challenge. The organizers will decline requests if the addresses do not match.
 
 1. **Register.** Sign in to Codabench and open the competition you want to enter. Under **My Submissions**, accept the competition terms and select **Register**. The organizers review each request. Register separately for each Dev or Test competition you wish to enter.
-2. **Prepare Dev predictions.** After approval, download the starting kit from **Get Started → Files**. Use the example submission as a template. Include every Dev ID for that competition exactly once, with its chunk times and model outputs. See **Get Started → How to submit** on the competition page for the required chunk fields.
-3. **Submit to a Dev leaderboard.** Upload a ZIP under **My Submissions** with a single UTF-8 file at its root, named `predictions.jsonl` or `predictions.txt`. Both use JSON Lines. Codabench runs the organizer’s scorer, including text judging where required. You can submit up to **three times per UTC day per competition**. Once the status is **Finished**, open **Results** to see the leaderboard.
+2. **Prepare predictions.** For Dev, use the example in the Dev starting kit under **Get Started → Files**. For Test, use the commands below. Include each ID from the selected track and split exactly once, with the start time, end time and model output for each chunk.
+3. **Submit to the corresponding Dev or Test leaderboard.** Upload a ZIP under **My Submissions** with a single UTF-8 file at its root, named `predictions.jsonl` or `predictions.txt`. Both use JSON Lines. Codabench runs the organizer’s scorer, including text judging where required. You can submit up to **three times per UTC day per competition**. Once the status is **Finished**, open **Results** to see the leaderboard.
+
+### Download Test inputs
+
+Run from `Track 2`. Audio has 938 examples and Video has 1,000.
+
+```bash
+python -m pip install -r ../requirements-data.txt
+python ../data.py --track 2 --task task2_audio --split test --output-dir downloads/audio_test
+python ../data.py --track 2 --task task1_video --split test --output-dir downloads/video_test
+```
+
+Each output directory contains `export/parquet/track2/<task>/test/00000/data.parquet` with IDs, media and timed questions. Test answers are withheld. Submit predictions on Codabench using the original IDs.
+
+To reuse existing Hugging Face `.bin` files, keep their filenames and place them under `packed/data/HEARTBEAT_Challenge/track2/<task>/test/` inside the corresponding output directory. The tool verifies them before reuse.
 
 ### Local evaluation
 

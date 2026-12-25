@@ -1,0 +1,30 @@
+README.md
+  h_a4d66485ad2270 15-17
+README_zh.md
+  h_a4d66485ad2270 15-17
+"Track 1/README.md"
+  h_a4d66485ad2270 5-6
+"Track 1/README_zh.md"
+  h_a4d66485ad2270 5-6
+"Track 1/Task_1/README.md"
+  h_a4d66485ad2270 54
+"Track 1/Task_1/README_zh.md"
+  h_a4d66485ad2270 54
+"Track 1/Track1_Container_Guidelines.md"
+  h_a4d66485ad2270 1-165
+"Track 1/Track1_Container_Guidelines_zh.md"
+  h_a4d66485ad2270 1-165
+"Track 2/Track2_Container_Guidelines.md"
+  h_a4d66485ad2270 1-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.1",
+  "base_commit_sha": "6c72d577d16ddd5d87bc2a0975f3b25861b5f639",
+  "prompts": {},
+  "humans": {
+    "h_a4d66485ad2270": {
+      "author": "Jincenzi Wu <jincenziwu@gmail.com>"
+    }
+  }
+}

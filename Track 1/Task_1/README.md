@@ -51,14 +51,4 @@ python -m eval --model "$MODEL" --adapter outputs/task1 \
   --test-labels "$TEST_LABELS" --output eval_outputs/test
 ```
 
-The evaluator writes per-question predictions and Top-1 accuracy. The internal Test evaluator validates the question and audio hash before loading each answer.
-
-## PPU environment
-
-Keep the image's PPU PyTorch, TorchVision and TorchAudio. Add the pinned Python overlay.
-
-```bash
-OVERLAY=/tmp/heartbeat-track1-task1-ppu
-python -m pip install --target "$OVERLAY" --no-deps -r requirements-ppu.txt
-export PYTHONPATH="$OVERLAY${PYTHONPATH:+:$PYTHONPATH}"
-```
+The evaluator writes per-question predictions and Top-1 accuracy. When labeled Test files are provided, it validates the question and audio hash before loading each answer.

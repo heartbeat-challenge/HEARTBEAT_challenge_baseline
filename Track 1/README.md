@@ -2,6 +2,8 @@
 
 English | [简体中文](README_zh.md)
 
+> **Final Container Submission (Deadline: 29 December 2026):** See the [Track I Container Preparation Guide](Track1_Container_Guidelines.md) ([简体中文](Track1_Container_Guidelines_zh.md)) for Docker image, offline execution, and verification instructions.
+
 Training and development-set evaluation for **HEARTBEAT Challenge 2027 (ICASSP 2027 SP Grand Challenge) — Track I: Reciprocal Audio Turn-Taking**, built on [Realtime-Venus](https://huggingface.co/inclusionAI/Realtime-Venus) (Venus Audio).
 
 | Task | Setting | Baseline model | Training config | Detailed guide |

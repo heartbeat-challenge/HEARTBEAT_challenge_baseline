@@ -51,14 +51,4 @@ python -m eval --model "$MODEL" --adapter outputs/task1 \
   --test-labels "$TEST_LABELS" --output eval_outputs/test
 ```
 
-输出逐题预测和 Top-1 准确率。内部 Test 的答案通过题目和音频哈希核对。
-
-## PPU 环境
-
-沿用镜像自带的 PPU PyTorch、TorchVision 和 TorchAudio。训练和推理用独立 Python 依赖目录。
-
-```bash
-OVERLAY=/tmp/heartbeat-track1-task1-ppu
-python -m pip install --target "$OVERLAY" --no-deps -r requirements-ppu.txt
-export PYTHONPATH="$OVERLAY${PYTHONPATH:+:$PYTHONPATH}"
-```
+输出逐题预测和 Top-1 准确率。提供有标签 Test 文件时，评测程序会在加载答案前核对题目与音频哈希。

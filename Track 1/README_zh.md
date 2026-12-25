@@ -2,6 +2,8 @@
 
 [English](README.md) | 简体中文
 
+> **最终容器提交（截止日期：2026 年 12 月 29 日）：** 请先阅读 [Track I 容器准备指南（简体中文）](Track1_Container_Guidelines_zh.md)（[English](Track1_Container_Guidelines.md)），了解 Docker 镜像、离线运行与核验要求。
+
 本目录提供 **HEARTBEAT Challenge 2027（ICASSP 2027 SP Grand Challenge）— Track I: Reciprocal Audio Turn-Taking（双向音频轮次交互）** 的训练与开发集评测代码，基于 [Realtime-Venus](https://huggingface.co/inclusionAI/Realtime-Venus)（Venus Audio）。
 
 | 任务 | 评测形式 | 基线模型 | 训练配置 | 详细指南 |

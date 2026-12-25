@@ -12,7 +12,9 @@
 
 </div>
 
-**Track I Public Dev leaderboards (Task 1 Offline & Task 2 Online) are now open for submissions!** [Track I Codabench guide](Track%201/README.md#codabench) · **Track II Audio Test and Video Test are open for registration and submissions.** Both Track II Public Dev leaderboards continue to accept submissions. [Track II Codabench guide](Track%202/README.md#codabench)
+> **Final Container Submission (Deadline: 29 December 2026):** [Track I Container Preparation Guide](Track%201/Track1_Container_Guidelines.md) ([简体中文](Track%201/Track1_Container_Guidelines_zh.md)) · [Track II Container Preparation Guide](Track%202/Track2_Container_Guidelines.md)
+
+**Track I Public Dev and Test leaderboards (Task 1 Offline & Task 2 Online) are open for submissions.** [Track I Codabench guide](Track%201/README.md#codabench) · **Track II Audio Test and Video Test are open for registration and submissions.** Both Track II Public Dev leaderboards continue to accept submissions. [Track II Codabench guide](Track%202/README.md#codabench)
 
 HEARTBEAT studies a central question in real-time interaction: **when should a system respond, and what should it say?** The challenge evaluates systems that listen to continuous audio or observe continuous audio-visual streams, understand the evolving context, and respond at the appropriate moment.
 

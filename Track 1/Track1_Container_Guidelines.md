@@ -6,7 +6,7 @@ English | [简体中文](Track1_Container_Guidelines_zh.md)
 
 Please prepare a Docker image that reproduces the **Task 1 (Offline)** or **Task 2 (Online)** Test submission you want us to verify. If you entered both tasks, give us a separate run command and Codabench submission ID for each (you can use one image for both).
 
-**Where to submit.** Keep using [Task 1 Offline Test](https://www.codabench.org/competitions/18878/) and [Task 2 Online Test](https://www.codabench.org/competitions/18880/) for prediction ZIPs only. Have your Docker image ready to transfer—we will announce the upload method, exact cutoff time, and per-team resource limits separately.
+**Where to submit.** Keep using [Task 1 Offline Test](https://www.codabench.org/competitions/18878/) and [Task 2 Online Test](https://www.codabench.org/competitions/18880/) for prediction ZIPs only. Push your final Docker image to [Docker Hub](https://hub.docker.com/) by the deadline and include the image reference and version tag in the README you send to the organizers. The exact cutoff time, time zone and resource limits will be announced separately.
 
 ## 1. Prepare the image
 
@@ -83,7 +83,7 @@ Copy and fill out this checklist for each task you submit:
 
 ```text
 Team name, Codabench username, task (Task 1 / Task 2), and Test submission ID:
-Image name and version tag (plus loading command if sent as a file):
+Docker Hub image reference with version tag and full docker pull command:
 Base model and exact version (plus mount instructions if weights are not inside the image):
 Exact docker run command (including any needed --shm-size or env vars):
 Decoding settings and random seed (plus any expected minor variation):
@@ -92,3 +92,16 @@ GPU count, peak VRAM, and approximate runtime on the full Test set:
 ```
 
 Before sending your image, run your exact command once with an **empty output folder** to confirm it generates fresh predictions (and for Task 2, audio and logs) end-to-end without manual steps.
+
+## 5. Push your image to Docker Hub
+
+Create a repository on Docker Hub. Replace `your-namespace/your-repo` with your namespace and repository name, and `heartbeat-team:v1` with the local image you tested. Use a distinct tag for each submitted version.
+
+```bash
+docker login
+docker tag heartbeat-team:v1 your-namespace/your-repo:v1
+docker push your-namespace/your-repo:v1
+docker pull your-namespace/your-repo:v1
+```
+
+Include the complete `docker pull` command and the corresponding Codabench Test submission ID in your README. Keep the image available and leave the tag unchanged until verification is complete. For private repositories, arrange pull access for the organizers in advance. Keep passwords and access tokens out of the README and image.

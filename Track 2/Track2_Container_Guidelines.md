@@ -4,11 +4,11 @@
 
 Please prepare a Docker image that reproduces the Audio or Video Test submission you want the organizers to verify. If you entered both subtracks, provide a separate run command and Codabench submission ID for each. You can reuse one image if it supports both.
 
-**Where to submit.** Continue to use [Audio Test](https://www.codabench.org/competitions/18789/) and [Video Test](https://www.codabench.org/competitions/18790/) for prediction ZIPs only. Please keep the image ready for transfer. The upload destination, exact cutoff time and time zone, and per-system resource limits will be announced separately.
+**Where to submit.** Continue to use [Audio Test](https://www.codabench.org/competitions/18789/) and [Video Test](https://www.codabench.org/competitions/18790/) for prediction ZIPs only. Push your final Docker image to [Docker Hub](https://hub.docker.com/) by the deadline and include the image reference and version tag in the README you send to the organizers. The exact cutoff time, time zone and resource limits will be announced separately.
 
 ## 1. Prepare the image
 
-- Include inference code, tokenizers, preprocessing tools, runtime dependencies and the exact configuration used for the selected submission. Pin the image version and record its digest or archive checksum.
+- Include inference code, tokenizers, preprocessing tools, runtime dependencies and the exact configuration used for the selected submission. Pin the image version and record its Docker Hub digest.
 - Include the checkpoint and any adapters when redistribution is permitted. Otherwise, document the exact revision and how to mount the weights separately. Check that inference works from a clean environment without downloading files at runtime.
 - Keep credentials, private data, cached predictions and evaluation labels out of the image and its layers. The organizers run the scorer. Your image only generates predictions.
 
@@ -50,8 +50,7 @@ Copy and complete this checklist for each subtrack.
 ```text
 Team name and Codabench username:
 Subtrack and Test submission ID:
-Image tag and digest or archive SHA-256:
-Image loading instructions:
+Docker Hub image reference with version tag and full docker pull command:
 Checkpoint location and mount instructions, if applicable:
 Exact inference command:
 Input and output paths:
@@ -62,3 +61,16 @@ Expected variation from the submitted predictions, if any:
 ```
 
 Before delivery, run the documented command with an empty output directory and verify that it produces a fresh predictions file without manual intervention.
+
+## 5. Push your image to Docker Hub
+
+Create a repository on Docker Hub. Replace `your-namespace/your-repo` with your namespace and repository name, and `heartbeat-team:v1` with the local image you tested. Use a distinct tag for each submitted version.
+
+```bash
+docker login
+docker tag heartbeat-team:v1 your-namespace/your-repo:v1
+docker push your-namespace/your-repo:v1
+docker pull your-namespace/your-repo:v1
+```
+
+Include the complete `docker pull` command and the corresponding Codabench Test submission ID in your README. Keep the image available and leave the tag unchanged until verification is complete. For private repositories, arrange pull access for the organizers in advance. Keep passwords and access tokens out of the README and image.

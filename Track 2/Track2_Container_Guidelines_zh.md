@@ -6,11 +6,11 @@
 
 请准备一个 Docker 镜像，供组委会复现你指定的 Audio 或 Video Test 提交结果。如果两个子赛道都参加了，请分别提供运行命令和对应的 Codabench 提交 ID。只要镜像支持两个子赛道，就可以共用同一个镜像。
 
-**提交方式**　[Audio Test](https://www.codabench.org/competitions/18789/) 和 [Video Test](https://www.codabench.org/competitions/18790/) 页面仅接收预测结果 ZIP 文件。请提前准备好镜像，组委会将另行公布镜像上传地址、具体截止时间及时区，以及每个参赛系统的资源限制。
+**提交方式**　[Audio Test](https://www.codabench.org/competitions/18789/) 和 [Video Test](https://www.codabench.org/competitions/18790/) 页面仅接收预测结果 ZIP 文件。请在截止日期前将最终 Docker 镜像推送到 [Docker Hub](https://hub.docker.com/)，并在提交给组委会的 README 中注明镜像地址和版本标签。具体截止时间、时区和资源限制将另行通知。
 
 ## 1. 准备镜像
 
-- 镜像应包含推理代码、分词器、预处理工具、运行依赖，以及生成所选提交结果时使用的准确配置。请固定镜像版本，并记录镜像摘要或归档文件的校验值。
+- 镜像应包含推理代码、分词器、预处理工具、运行依赖，以及生成所选提交结果时使用的准确配置。请固定镜像版本，并记录Docker Hub 镜像摘要。
 - 如果许可证允许再分发，请将模型权重和所有适配器一并打包。否则，请注明准确的模型版本，并说明如何单独挂载权重。请在干净的环境中验证推理过程无需临时下载文件。
 - 镜像及其各层均不得包含访问凭据、私有数据、预先计算的预测结果或评测标签。镜像只负责生成预测结果，评分由组委会统一执行。
 
@@ -52,8 +52,7 @@ docker run --rm --gpus all --network none \
 ```text
 团队名称及 Codabench 用户名：
 子赛道及 Test 提交 ID：
-镜像标签及镜像摘要或归档文件的 SHA-256：
-镜像加载方法：
+Docker Hub 镜像地址（含版本标签）及完整的 docker pull 命令：
 模型权重位置及挂载方法（如适用）：
 完整推理命令：
 输入和输出路径：
@@ -64,3 +63,16 @@ GPU 型号、数量、单卡显存峰值、内存及磁盘空间需求：
 ```
 
 提交前，请使用空的输出目录运行 README 中的命令，确保无需人工干预即可生成新的预测文件。
+
+## 5. 将镜像推送到 Docker Hub
+
+在 Docker Hub 创建仓库。将下方的 `your-namespace/your-repo` 替换为自己的命名空间和仓库名，将 `heartbeat-team:v1` 替换为已通过复现测试的本地镜像。每个提交版本请使用不同的标签。
+
+```bash
+docker login
+docker tag heartbeat-team:v1 your-namespace/your-repo:v1
+docker push your-namespace/your-repo:v1
+docker pull your-namespace/your-repo:v1
+```
+
+请把完整的 `docker pull` 命令和对应的 Codabench Test 提交 ID 一起写入 README。提交后请保留该版本，复现结束前不要覆盖标签或删除镜像。若使用私有仓库，请提前确保组委会有拉取权限。请勿在 README 或镜像中包含密码或访问令牌。

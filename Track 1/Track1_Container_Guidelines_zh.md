@@ -6,7 +6,7 @@
 
 请准备一个 Docker 镜像，用来复现你希望主办方核验的 **Task 1（离线评测）** 或 **Task 2（在线评测）** Test 提交结果。如果两个任务都参加了，请分别提供各自的运行命令和 Codabench 提交 ID（两个任务可以共用同一个镜像）。
 
-**提交说明。** [Task 1 Offline Test](https://www.codabench.org/competitions/18878/) 和 [Task 2 Online Test](https://www.codabench.org/competitions/18880/) 依然只用来上传预测结果的 ZIP 包。请先在本地把镜像准备好，具体上传方式、精确截止时间和每队资源配额会另行通知。
+**提交说明。** [Task 1 Offline Test](https://www.codabench.org/competitions/18878/) 和 [Task 2 Online Test](https://www.codabench.org/competitions/18880/) 依然只用来上传预测结果的 ZIP 包。请在截止日期前将最终 Docker 镜像推送到 [Docker Hub](https://hub.docker.com/)，并在提交给组委会的 README 中注明镜像地址和版本标签。具体截止时间、时区和资源限制将另行通知。
 
 ## 1. 准备镜像
 
@@ -83,7 +83,7 @@ docker run --rm --gpus all --network none \
 
 ```text
 队伍名称、Codabench 用户名、参赛任务（Task 1 / Task 2）及 Test 提交 ID：
-镜像名与版本标签（若是文件传输，附上加载命令）：
+Docker Hub 镜像地址（含版本标签）及完整的 docker pull 命令：
 基础模型与具体版本（若权重未打进镜像，写明挂载方式）：
 完整运行命令（含所需的 --shm-size 或环境变量）：
 解码参数与随机种子（如有随机波动可顺带说明）：
@@ -92,3 +92,16 @@ docker run --rm --gpus all --network none \
 ```
 
 交付前，请用**空输出目录**把文档里的命令完整跑一遍，确认不用人工干预就能直接生成全新的预测文件（Task 2 还要同时生成音频和日志）。
+
+## 5. 将镜像推送到 Docker Hub
+
+在 Docker Hub 创建仓库。将下方的 `your-namespace/your-repo` 替换为自己的命名空间和仓库名，将 `heartbeat-team:v1` 替换为已通过复现测试的本地镜像。每个提交版本请使用不同的标签。
+
+```bash
+docker login
+docker tag heartbeat-team:v1 your-namespace/your-repo:v1
+docker push your-namespace/your-repo:v1
+docker pull your-namespace/your-repo:v1
+```
+
+请把完整的 `docker pull` 命令和对应的 Codabench Test 提交 ID 一起写入 README。提交后请保留该版本，复现结束前不要覆盖标签或删除镜像。若使用私有仓库，请提前确保组委会有拉取权限。请勿在 README 或镜像中包含密码或访问令牌。
